@@ -2,14 +2,16 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, Request, status
+from fastapi import Depends, FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
-from app.database import Base, engine
+from app.database import Base, engine, get_db
 from app.routers import (
     auth,
     categories,
@@ -94,14 +96,32 @@ def create_app(custom_settings: Optional[Settings] = None) -> FastAPI:
     application.include_router(reports.router)
     application.include_router(settings_router.router)
 
-    @application.get("/api/health", tags=["Health"])
-    def health_check():
-        return {
-            "status": "ok",
+    def _build_health_response(db: Session):
+        try:
+            db.execute(text("SELECT 1"))
+            db_ok = True
+        except Exception:
+            db_ok = False
+
+        body = {
+            "status": "ok" if db_ok else "unhealthy",
+            "database": "connected" if db_ok else "disconnected",
+            "storage": "s3" if cfg.is_s3_configured else "local",
             "service": cfg.app_name,
             "version": cfg.app_version,
             "environment": cfg.environment,
         }
+        if not db_ok:
+            return JSONResponse(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, content=body)
+        return body
+
+    @application.get("/health", tags=["Health"])
+    def root_health_check(db: Session = Depends(get_db)):
+        return _build_health_response(db)
+
+    @application.get("/api/health", tags=["Health"])
+    def api_health_check(db: Session = Depends(get_db)):
+        return _build_health_response(db)
 
     return application
 

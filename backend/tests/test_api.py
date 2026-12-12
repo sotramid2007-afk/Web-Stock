@@ -964,3 +964,59 @@ def test_render_postgres_url_normalization_env_alias_and_admin_bootstrap(monkeyp
 
     assert ensure_initial_admin("prodadmin", "owner@voltstock.io", "StrongPass123!") is True
     assert ensure_initial_admin("prodadmin2", "owner2@voltstock.io", "StrongPass123!") is False
+
+
+def test_neon_direct_url_health_probe_frontend_origin_and_boto3_s3(client: TestClient, monkeypatch):
+    from unittest.mock import MagicMock
+    from app.config import Settings
+    from app.storage import delete_product_image, upload_product_image
+
+    # 1. GET /health checks live DB connectivity
+    h = client.get("/health")
+    assert h.status_code == 200
+    h_data = h.json()
+    assert h_data["status"] == "ok"
+    assert h_data["database"] == "connected"
+
+    # 2. Neon pooled DATABASE_URL + unpooled DIRECT_URL + pool_recycle=280 + FRONTEND_ORIGIN
+    monkeypatch.setenv("ENV", "production")
+    monkeypatch.setenv("JWT_SECRET", "N" * 48)
+    monkeypatch.setenv("DATABASE_URL", "postgres://u:p@ep-abc-pooler.aws.neon.tech/neondb?sslmode=require")
+    monkeypatch.setenv("DIRECT_URL", "postgres://u:p@ep-abc.aws.neon.tech/neondb?sslmode=require")
+    monkeypatch.setenv("FRONTEND_ORIGIN", "https://voltstock.vercel.app/")
+    monkeypatch.setenv("RP_ID", "voltstock.vercel.app")
+
+    neon_cfg = Settings()
+    assert neon_cfg.database_url.startswith("postgresql+psycopg2://u:p@ep-abc-pooler")
+    assert neon_cfg.alembic_database_url.startswith("postgresql+psycopg2://u:p@ep-abc.aws.neon.tech")
+    assert neon_cfg.db_pool_recycle_seconds == 280
+    assert neon_cfg.cors_origins_list == ["https://voltstock.vercel.app"]
+    assert neon_cfg.webauthn_origins_list == ["https://voltstock.vercel.app"]
+
+    # 3. boto3 S3-compatible Neon Object Storage upload & orphan delete
+    s3_cfg = Settings(
+        s3_endpoint_url="https://storage.neon.tech",
+        s3_bucket="voltstock-images",
+        s3_access_key_id="AKIA_TEST",
+        s3_secret_access_key="SECRET_TEST",
+        s3_region="auto",
+        s3_public_base_url="https://pub-demo.storage.neon.tech",
+    )
+    assert s3_cfg.is_s3_configured is True
+
+    fake_s3 = MagicMock()
+    monkeypatch.setattr("app.storage._create_s3_client", lambda _cfg: fake_s3)
+
+    png_bytes = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
+    url = upload_product_image(".png", png_bytes, cfg=s3_cfg)
+    assert url.startswith("https://pub-demo.storage.neon.tech/products/")
+    assert url.endswith(".png")
+    fake_s3.put_object.assert_called_once()
+    put_kwargs = fake_s3.put_object.call_args.kwargs
+    assert put_kwargs["Bucket"] == "voltstock-images"
+    assert put_kwargs["ContentType"] == "image/png"
+
+    delete_product_image(url, cfg=s3_cfg)
+    fake_s3.delete_object.assert_called_once()
+    assert fake_s3.delete_object.call_args.kwargs["Bucket"] == "voltstock-images"
+    assert fake_s3.delete_object.call_args.kwargs["Key"].startswith("products/")

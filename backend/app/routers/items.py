@@ -16,6 +16,7 @@ from app.config import get_settings
 from app.database import get_db
 from app.dependencies import get_current_user, require_admin
 from app.models import Category, Item, StockMovement, Supplier, User, utc_now
+from app.storage import delete_product_image, upload_product_image
 from app.schemas import (
     BulkImportResultOut,
     BulkImportRowError,
@@ -815,11 +816,11 @@ async def upload_item_image(
             detail="Uploaded file content does not match a valid raster image format.",
         )
 
-    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-    filename = f"{uuid.uuid4().hex}{ext}"
-    target = UPLOAD_DIR / filename
-    target.write_bytes(content)
-    return {"image_url": f"/static/uploads/{filename}"}
+    image_url = upload_product_image(ext=ext, content=content)
+    return {
+        "image_url": image_url,
+        "storage": "s3" if get_settings().is_s3_configured else "local",
+    }
 
 
 @router.get("/{item_id}", response_model=ItemOut)
@@ -1060,15 +1061,13 @@ def delete_item(
     db.delete(item)
     db.commit()
 
-    # Clean up orphaned local upload file when no other item references it
-    if image_url and image_url.startswith("/static/uploads/"):
+    # Clean up orphaned local or S3 product image when no other item references it
+    if image_url:
         still_used = db.execute(
             select(Item.id).where(Item.image_url == image_url).limit(1)
         ).scalar_one_or_none()
         if not still_used:
-            file_path = UPLOAD_DIR / Path(image_url).name
-            if file_path.is_file():
-                file_path.unlink(missing_ok=True)
+            delete_product_image(image_url)
 
     return ItemDeleteOut(
         action="deleted",

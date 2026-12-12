@@ -1,11 +1,6 @@
 # Render Infrastructure-as-Code Blueprint
-# Deploys VoltStock FastAPI Backend (Docker + Gunicorn/Uvicorn) + Managed PostgreSQL
-
-databases:
-  - name: voltstock-db
-    databaseName: voltstock
-    user: voltstock
-    plan: free # Upgrade to starter/standard for production SLA & daily managed backups
+# Deploys VoltStock FastAPI Backend (Docker + Gunicorn/Uvicorn) connected to
+# Neon PostgreSQL (pooled DATABASE_URL + DIRECT_URL for Alembic) and S3-compatible Neon Object Storage.
 
 services:
   - type: web
@@ -13,16 +8,17 @@ services:
     runtime: docker
     rootDir: backend
     dockerfilePath: ./Dockerfile
-    plan: free # Upgrade to starter+ for always-on zero cold-starts & persistent disk
-    healthCheckPath: /api/health
+    plan: free # Upgrade to starter+ for always-on zero cold-starts
+    healthCheckPath: /health
     autoDeploy: true
     envVars:
       - key: ENV
         value: production
+      # Neon PostgreSQL (paste pooled URL in DATABASE_URL, direct URL in DIRECT_URL):
       - key: DATABASE_URL
-        fromDatabase:
-          name: voltstock-db
-          property: connectionString
+        sync: false
+      - key: DIRECT_URL
+        sync: false
       - key: JWT_SECRET
         generateValue: true
       - key: ACCESS_TOKEN_EXPIRE_MINUTES
@@ -33,16 +29,27 @@ services:
         value: "15"
       - key: LOGIN_RATE_LIMIT_WINDOW_SECONDS
         value: "60"
-      # Set these in the Render Dashboard to your exact Vercel HTTPS URL / domain:
-      - key: CORS_ORIGINS
+      # Strict Frontend HTTPS Origin (powers BOTH CORSMiddleware and WebAuthn Passkeys):
+      - key: FRONTEND_ORIGIN
         sync: false
       - key: RP_ID
         sync: false
       - key: RP_NAME
         value: VoltStock Inventory
-      - key: ORIGIN
+      # S3-Compatible Neon Object Storage (via boto3) for product images:
+      - key: S3_ENDPOINT_URL
         sync: false
-      # Optional: Set once on first deploy to create your production Admin user (no demo items), then delete:
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: S3_REGION
+        value: auto
+      - key: S3_PUBLIC_BASE_URL
+        sync: false
+      # Optional: Set once on first deploy to create your initial Admin user (zero demo items), then remove:
       - key: INITIAL_ADMIN_USERNAME
         sync: false
       - key: INITIAL_ADMIN_EMAIL
