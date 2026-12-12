@@ -9,7 +9,7 @@
           <Zap class="h-6 w-6 text-indigo-300" />
         </div>
         <div>
-          <span class="text-xl font-bold tracking-tight">VoltStock</span>
+          <span class="text-xl font-bold tracking-tight">DouDi</span>
           <p class="text-xs text-indigo-200/80">Electronics Retail Inventory OS</p>
         </div>
       </div>
@@ -37,7 +37,7 @@
       </div>
 
       <p class="relative z-10 text-xs text-slate-400">
-        VoltStock · Vue 3 + FastAPI + SQLAlchemy Inventory Suite
+        DouDi · Vue 3 + FastAPI + SQLAlchemy Inventory Suite
       </p>
     </div>
 
@@ -59,7 +59,7 @@
           <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white">
             <Zap class="h-5 w-5" />
           </div>
-          <span class="text-xl font-bold text-slate-900 dark:text-white">VoltStock</span>
+          <span class="text-xl font-bold text-slate-900 dark:text-white">DouDi</span>
         </div>
 
         <div class="card p-7 sm:p-8 space-y-6">

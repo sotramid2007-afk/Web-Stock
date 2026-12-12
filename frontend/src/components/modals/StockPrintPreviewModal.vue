@@ -80,7 +80,7 @@
       <!-- A4 Report Header -->
       <div class="bg-slate-900 text-white px-6 py-4 border-b-4 border-indigo-600 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <div>
-          <p class="text-base font-bold tracking-tight">VoltStock Electronics Retail</p>
+          <p class="text-base font-bold tracking-tight">DouDi</p>
           <p class="text-xs text-slate-300">{{ reportTitle }}</p>
         </div>
         <div class="sm:text-right text-xs text-slate-300 space-y-0.5">
@@ -179,7 +179,7 @@
       </div>
 
       <div class="px-6 py-2 bg-white border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500">
-        <span>VoltStock Electronics Retail · Confidential Stock Sheet</span>
+        <span>DouDi · Confidential Stock Sheet</span>
         <span>Multi-page PDF includes repeating headers & Page X of Y footer</span>
       </div>
     </div>
@@ -215,7 +215,7 @@
     <div v-if="modelValue && reportData" class="print-only-sheet">
       <div style="display:flex; justify-content:space-between; align-items:flex-end; border-bottom:2px solid #0f172a; padding-bottom:8px; margin-bottom:10px;">
         <div>
-          <div style="font-size:18px; font-weight:700; color:#0f172a;">VoltStock Electronics Retail</div>
+          <div style="font-size:18px; font-weight:700; color:#0f172a;">DouDi</div>
           <div style="font-size:12px; color:#475569; margin-top:2px;">{{ reportTitle }}</div>
         </div>
         <div style="text-align:right; font-size:10px; color:#334155;">
@@ -407,14 +407,14 @@ function handleDownloadPdf() {
     const dateStamp = new Date().toISOString().slice(0, 10)
     const slug = props.reportTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
     const { totalPages } = generateStockReportPdf({
-      businessName: 'VoltStock Electronics Retail',
+      businessName: 'DouDi',
       reportTitle: props.reportTitle,
       generatedAt: reportData.value.generated_at,
       appliedFilters: reportData.value.applied_filters,
       summary: reportData.value.summary,
       items: reportData.value.items,
       orientation: orientation.value,
-      filename: `voltstock-${slug}-${dateStamp}.pdf`,
+      filename: `doudi-${slug}-${dateStamp}.pdf`,
     })
     toast.success(`Downloaded ${totalPages}-page A4 PDF (${reportData.value.summary.total_items} items).`)
   } catch (err) {

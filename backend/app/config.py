@@ -29,7 +29,7 @@ def _normalize_db_url(value: Optional[str]) -> Optional[str]:
 
 
 class Settings(BaseSettings):
-    app_name: str = "VoltStock Inventory API"
+    app_name: str = "DouDi Inventory API"
     app_version: str = "1.0.0"
     environment: str = Field(
         default="development",
@@ -63,7 +63,7 @@ class Settings(BaseSettings):
 
     # WebAuthn / Passkeys
     rp_id: str = "localhost"
-    rp_name: str = "VoltStock Inventory"
+    rp_name: str = "DouDi Inventory"
     origin: str = "http://localhost:5173"
 
     # Local fallback uploads & S3-compatible Neon Object Storage (via boto3)

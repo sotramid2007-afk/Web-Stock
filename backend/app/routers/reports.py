@@ -276,7 +276,7 @@ def export_valuation_csv(
     return StreamingResponse(
         iter([output.getvalue()]),
         media_type="text/csv",
-        headers={"Content-Disposition": 'attachment; filename="voltstock-valuation-report.csv"'},
+        headers={"Content-Disposition": 'attachment; filename="doudi-valuation-report.csv"'},
     )
 
 
@@ -407,5 +407,5 @@ def export_movement_report_csv(
     return StreamingResponse(
         iter([output.getvalue()]),
         media_type="text/csv",
-        headers={"Content-Disposition": 'attachment; filename="voltstock-movement-history.csv"'},
+        headers={"Content-Disposition": 'attachment; filename="doudi-movement-history.csv"'},
     )

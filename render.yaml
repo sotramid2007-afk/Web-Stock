@@ -35,7 +35,7 @@ services:
       - key: RP_ID
         sync: false
       - key: RP_NAME
-        value: VoltStock Inventory
+        value: DouDi Inventory
       # S3-Compatible Neon Object Storage (via boto3) for product images:
       - key: S3_ENDPOINT_URL
         sync: false

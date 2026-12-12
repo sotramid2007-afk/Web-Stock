@@ -101,7 +101,7 @@ router.beforeEach(async (to) => {
     return { name: 'dashboard' }
   }
 
-  document.title = to.meta.title ? `${to.meta.title} · VoltStock` : 'VoltStock Inventory'
+  document.title = to.meta.title ? `${to.meta.title} · DouDi` : 'DouDi Inventory'
   return true
 })
 

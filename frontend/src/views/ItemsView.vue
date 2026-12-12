@@ -622,7 +622,7 @@ async function handleExportCsv() {
     if (filters.category_id) params.category_id = Number(filters.category_id)
     if (filters.supplier_id) params.supplier_id = Number(filters.supplier_id)
     if (filters.stock_status) params.stock_status = filters.stock_status
-    await downloadCsv('/api/items/export/csv', params, 'voltstock-inventory.csv')
+    await downloadCsv('/api/items/export/csv', params, 'doudi-inventory.csv')
     toast.success('Exported inventory list to CSV.')
   } catch (err) {
     toast.error(extractErrorMessage(err, 'Failed to export CSV.'))

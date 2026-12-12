@@ -344,7 +344,7 @@ function openQuickMovement(type) {
 async function exportCsv() {
   exporting.value = true
   try {
-    await downloadCsv('/api/items/export/csv', {}, 'voltstock-inventory.csv')
+    await downloadCsv('/api/items/export/csv', {}, 'doudi-inventory.csv')
     toast.success('Inventory CSV exported.')
   } catch (err) {
     toast.error(extractErrorMessage(err, 'CSV export failed.'))

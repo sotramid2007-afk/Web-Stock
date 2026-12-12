@@ -22,7 +22,7 @@
           <Zap class="h-5 w-5" />
         </div>
         <div v-if="!collapsed || mobileOpen" class="min-w-0">
-          <p class="text-sm font-bold tracking-tight text-slate-900 dark:text-white truncate">VoltStock</p>
+          <p class="text-sm font-bold tracking-tight text-slate-900 dark:text-white truncate">DouDi</p>
           <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">Electronics Inventory</p>
         </div>
       </RouterLink>

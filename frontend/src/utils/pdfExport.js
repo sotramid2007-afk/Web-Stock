@@ -22,14 +22,14 @@ const STATUS_RGB = {
  * - Stamps "Page X of Y" footer on every page.
  */
 export function generateStockReportPdf({
-  businessName = 'VoltStock Electronics Retail',
+  businessName = 'DouDi',
   reportTitle = 'Inventory Stock Sheet',
   generatedAt = new Date().toISOString(),
   appliedFilters = {},
   summary = {},
   items = [],
   orientation = 'landscape', // 'landscape' | 'portrait'
-  filename = 'voltstock-stock-report.pdf',
+  filename = 'doudi-stock-report.pdf',
   autoSave = true,
 }) {
   const doc = new jsPDF({

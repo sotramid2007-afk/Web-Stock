@@ -473,7 +473,7 @@ function resetMovementFilters() {
 
 async function exportValuationCsv() {
   try {
-    await downloadCsv('/api/reports/valuation/csv', buildValParams(), 'voltstock-valuation-report.csv')
+    await downloadCsv('/api/reports/valuation/csv', buildValParams(), 'doudi-valuation-report.csv')
     toast.success('Valuation report CSV downloaded.')
   } catch (err) {
     toast.error(extractErrorMessage(err, 'CSV export failed.'))
@@ -482,7 +482,7 @@ async function exportValuationCsv() {
 
 async function exportMovementsCsv() {
   try {
-    await downloadCsv('/api/reports/movements/csv', buildMovParams(), 'voltstock-movement-history.csv')
+    await downloadCsv('/api/reports/movements/csv', buildMovParams(), 'doudi-movement-history.csv')
     toast.success('Movement report CSV downloaded.')
   } catch (err) {
     toast.error(extractErrorMessage(err, 'CSV export failed.'))

@@ -269,7 +269,7 @@ def download_full_backup_json(
         iter([payload]),
         media_type="application/json",
         headers={
-            "Content-Disposition": f'attachment; filename="voltstock-backup-{stamp}.json"'
+            "Content-Disposition": f'attachment; filename="doudi-backup-{stamp}.json"'
         },
     )
 
@@ -391,7 +391,7 @@ def download_full_backup_csv_zip(
         iter([zip_buffer.getvalue()]),
         media_type="application/zip",
         headers={
-            "Content-Disposition": f'attachment; filename="voltstock-backup-csv-{stamp}.zip"'
+            "Content-Disposition": f'attachment; filename="doudi-backup-csv-{stamp}.zip"'
         },
     )
 
@@ -420,7 +420,7 @@ async def restore_from_json_backup(
     if not file.filename or not file.filename.lower().endswith(".json"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Please upload a valid VoltStock .json backup file.",
+            detail="Please upload a valid DouDi .json backup file.",
         )
 
     raw_bytes = await file.read()

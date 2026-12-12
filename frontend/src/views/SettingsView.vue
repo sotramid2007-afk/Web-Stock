@@ -496,7 +496,7 @@ async function handleDownloadBackupJson() {
     await downloadFile(
       '/api/settings/backup/json',
       {},
-      `voltstock-backup-${stamp}.json`,
+      `doudi-backup-${stamp}.json`,
       'application/json'
     )
     toast.success('Full JSON backup downloaded.')
@@ -515,7 +515,7 @@ async function handleDownloadBackupCsv() {
     await downloadFile(
       '/api/settings/backup/csv',
       {},
-      `voltstock-backup-csv-${stamp}.zip`,
+      `doudi-backup-csv-${stamp}.zip`,
       'application/zip'
     )
     toast.success('Full CSV backup archive (.zip) downloaded.')

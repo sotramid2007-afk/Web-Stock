@@ -215,7 +215,7 @@ function handleDrop(event) {
 async function handleDownloadTemplate() {
   downloadingTemplate.value = true
   try {
-    await downloadCsv('/api/items/import/template', {}, 'voltstock-import-template.csv')
+    await downloadCsv('/api/items/import/template', {}, 'doudi-import-template.csv')
     toast.success('Downloaded bulk import CSV template.')
   } catch (err) {
     toast.error(extractErrorMessage(err, 'Failed to download template.'))

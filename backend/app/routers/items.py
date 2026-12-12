@@ -436,7 +436,7 @@ def export_items_csv(
     return StreamingResponse(
         iter([output.getvalue()]),
         media_type="text/csv",
-        headers={"Content-Disposition": 'attachment; filename="voltstock-inventory.csv"'},
+        headers={"Content-Disposition": 'attachment; filename="doudi-inventory.csv"'},
     )
 
 
@@ -504,7 +504,7 @@ def download_import_template(_user: User = Depends(get_current_user)):
     return StreamingResponse(
         iter([output.getvalue()]),
         media_type="text/csv",
-        headers={"Content-Disposition": 'attachment; filename="voltstock-import-template.csv"'},
+        headers={"Content-Disposition": 'attachment; filename="doudi-import-template.csv"'},
     )
 
 
