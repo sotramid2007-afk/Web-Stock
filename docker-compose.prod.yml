@@ -1,0 +1,56 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: voltstock-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-voltstock}
+      POSTGRES_USER: ${POSTGRES_USER:-voltstock}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    volumes:
+      - voltstock_pgdata:/var/lib/postgresql/data
+      - ./backups:/backups
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-voltstock} -d ${POSTGRES_DB:-voltstock}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: voltstock-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ENVIRONMENT: production
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-voltstock}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-voltstock}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET (min 32 chars) is required}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-480}
+      CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS (exact HTTPS domain) is required}
+      RP_ID: ${RP_ID:?RP_ID (production domain, e.g. inventory.example.com) is required}
+      RP_NAME: ${RP_NAME:-VoltStock Inventory}
+      ORIGIN: ${ORIGIN:?ORIGIN (exact HTTPS URL, e.g. https://inventory.example.com) is required}
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-4}
+      LOGIN_RATE_LIMIT_MAX: ${LOGIN_RATE_LIMIT_MAX:-15}
+      LOGIN_RATE_LIMIT_WINDOW_SECONDS: ${LOGIN_RATE_LIMIT_WINDOW_SECONDS:-60}
+    volumes:
+      - voltstock_uploads:/app/app/static/uploads
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: voltstock-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "${APP_PORT:-8080}:80"
+
+volumes:
+  voltstock_pgdata:
+  voltstock_uploads:

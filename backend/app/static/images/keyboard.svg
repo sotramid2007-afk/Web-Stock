@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <defs>
+    <linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3b0764"/>
+      <stop offset="100%" stop-color="#7e22ce"/>
+    </linearGradient>
+  </defs>
+  <rect width="120" height="120" rx="22" fill="url(#g)"/>
+  <circle cx="96" cy="24" r="28" fill="#c084fc" fill-opacity="0.16"/>
+  <g stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="18" y="38" width="84" height="38" rx="6"/><path d="M28 50h6M42 50h6M56 50h6M70 50h6M84 50h6M32 64h56"/>
+  </g>
+  <text x="60" y="106" text-anchor="middle" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" letter-spacing="1.2" fill="#ffffff" fill-opacity="0.88">MECHANICAL</text>
+</svg>

@@ -1,0 +1,109 @@
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Optional
+
+from fastapi import FastAPI, Request, status
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy.exc import IntegrityError
+
+from app.config import Settings, get_settings
+from app.database import Base, engine
+from app.routers import (
+    auth,
+    categories,
+    dashboard,
+    items,
+    movements,
+    passkeys,
+    reports,
+    settings as settings_router,
+    suppliers,
+)
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+
+def create_app(custom_settings: Optional[Settings] = None) -> FastAPI:
+    cfg = custom_settings or get_settings()
+    is_prod = cfg.is_production
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        # Fail fast in production if JWT_SECRET or strict CORS_ORIGINS is misconfigured
+        _ = cfg.effective_secret_key
+        _ = cfg.cors_origins_list
+        if not is_prod:
+            # Local dev convenience; production relies on Alembic (`alembic upgrade head`)
+            Base.metadata.create_all(bind=engine)
+        (STATIC_DIR / "images").mkdir(parents=True, exist_ok=True)
+        Path(cfg.upload_dir).mkdir(parents=True, exist_ok=True)
+        yield
+
+    application = FastAPI(
+        title=cfg.app_name,
+        version=cfg.app_version,
+        description="Production-ready Inventory & Stock Management API with JWT/Passkey RBAC and audit logging.",
+        docs_url=None if is_prod else "/docs",
+        redoc_url=None if is_prod else "/redoc",
+        openapi_url=None if is_prod else "/openapi.json",
+        lifespan=lifespan,
+    )
+
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=cfg.cors_origins_list,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "Accept"],
+    )
+
+    @application.middleware("http")
+    async def add_security_headers(request: Request, call_next):
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        forwarded_proto = request.headers.get("x-forwarded-proto", "").lower()
+        if is_prod or request.url.scheme == "https" or forwarded_proto == "https":
+            response.headers.setdefault(
+                "Strict-Transport-Security",
+                "max-age=31536000; includeSubDomains; preload",
+            )
+        return response
+
+    @application.exception_handler(IntegrityError)
+    async def sqlalchemy_integrity_error_handler(_request: Request, _exc: IntegrityError):
+        return JSONResponse(
+            status_code=status.HTTP_409_CONFLICT,
+            content={"detail": "A database constraint conflict occurred (duplicate or referenced record)."},
+        )
+
+    STATIC_DIR.mkdir(parents=True, exist_ok=True)
+    application.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+    application.include_router(auth.router)
+    application.include_router(passkeys.router)
+    application.include_router(dashboard.router)
+    application.include_router(categories.router)
+    application.include_router(suppliers.router)
+    application.include_router(items.router)
+    application.include_router(movements.router)
+    application.include_router(reports.router)
+    application.include_router(settings_router.router)
+
+    @application.get("/api/health", tags=["Health"])
+    def health_check():
+        return {
+            "status": "ok",
+            "service": cfg.app_name,
+            "version": cfg.app_version,
+            "environment": cfg.environment,
+        }
+
+    return application
+
+
+app = create_app()

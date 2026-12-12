@@ -1,0 +1,151 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  /* Custom subtle scrollbars */
+  ::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.35);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(100, 116, 139, 0.55);
+  }
+}
+
+@layer components {
+  .card {
+    @apply bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl shadow-soft;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-offset-2 dark:focus:ring-offset-slate-900 disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .btn-primary {
+    @apply btn bg-indigo-600 text-white hover:bg-indigo-700 active:bg-indigo-800 focus:ring-indigo-500 shadow-sm;
+  }
+
+  .btn-secondary {
+    @apply btn bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/70 focus:ring-slate-400;
+  }
+
+  .btn-danger {
+    @apply btn bg-rose-600 text-white hover:bg-rose-700 active:bg-rose-800 focus:ring-rose-500 shadow-sm;
+  }
+
+  .btn-emerald {
+    @apply btn bg-emerald-600 text-white hover:bg-emerald-700 active:bg-emerald-800 focus:ring-emerald-500 shadow-sm;
+  }
+
+  .btn-amber {
+    @apply btn bg-amber-500 text-white hover:bg-amber-600 active:bg-amber-700 focus:ring-amber-400 shadow-sm;
+  }
+
+  .btn-ghost {
+    @apply btn text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 focus:ring-slate-400;
+  }
+
+  .input-field {
+    @apply block w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/90 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none;
+  }
+
+  input.input-field,
+  select.input-field {
+    @apply h-[38px] leading-tight;
+  }
+
+  .input-error {
+    @apply border-rose-500 dark:border-rose-500 focus:border-rose-500 focus:ring-rose-500/20;
+  }
+
+  .form-label {
+    @apply block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1.5;
+  }
+}
+
+/* =========================================================================
+   Dedicated A4 Print Stylesheet (@media print)
+   Hides app chrome (sidebar, navbar, search bars, buttons, modals, toasts)
+   and prints only the clean multi-page A4 stock sheet with repeating headers.
+   ========================================================================= */
+.print-only-sheet {
+  display: none;
+}
+
+@page {
+  size: A4 landscape;
+  margin: 12mm;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Hide sidebar, top navbar, search/filter inputs, action buttons, modals & toasts */
+  aside,
+  header,
+  nav,
+  .no-print,
+  [role='dialog'],
+  [aria-live='polite'] {
+    display: none !important;
+  }
+
+  /* When dedicated print sheet mount is active, hide main SPA shell cleanly */
+  body.printing-stock-sheet #app {
+    display: none !important;
+  }
+
+  body.printing-stock-sheet .print-only-sheet {
+    display: block !important;
+    width: 100% !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    font-family: 'Inter', Arial, sans-serif !important;
+    font-size: 10px !important;
+  }
+
+  .print-only-sheet table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+  }
+
+  .print-only-sheet thead {
+    display: table-header-group !important;
+  }
+
+  .print-only-sheet tfoot {
+    display: table-footer-group !important;
+  }
+
+  .print-only-sheet tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .print-only-sheet .print-summary-footer {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+}

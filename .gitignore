@@ -1,0 +1,42 @@
+# Environment files & secrets (NEVER commit!)
+.env
+.env.*
+!.env.example
+!.env.prod.example
+
+# Python / FastAPI backend
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local SQLite databases & backups
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.dump
+backups/
+
+# Node / Vue 3 frontend
+node_modules/
+dist/
+.vite/
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Uploaded user images (keep directory marker only)
+backend/app/static/uploads/*
+!backend/app/static/uploads/.gitkeep
+
+# OS & Editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

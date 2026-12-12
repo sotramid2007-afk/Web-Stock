@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <defs>
+    <linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#164e63"/>
+      <stop offset="100%" stop-color="#0891b2"/>
+    </linearGradient>
+  </defs>
+  <rect width="120" height="120" rx="22" fill="url(#g)"/>
+  <circle cx="96" cy="24" r="28" fill="#22d3ee" fill-opacity="0.16"/>
+  <g stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="18" y="38" width="84" height="34" rx="4"/><rect x="26" y="46" width="14" height="18" rx="1"/><rect x="46" y="46" width="14" height="18" rx="1"/><rect x="66" y="46" width="14" height="18" rx="1"/><line x1="28" y1="78" x2="92" y2="78"/>
+  </g>
+  <text x="60" y="106" text-anchor="middle" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" letter-spacing="1.2" fill="#ffffff" fill-opacity="0.88">DDR5 RAM</text>
+</svg>
