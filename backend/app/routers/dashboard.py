@@ -3,12 +3,13 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import desc, func, select
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.database import get_db
 from app.dependencies import get_current_user
-from app.models import Category, Item, StockMovement, User
+from app.models import Category, Item, Sale, StockMovement, User
 from app.routers.movements import serialize_movement
+from app.routers.sales import build_sales_payment_summary
 from app.schemas import (
     CategoryDistributionPoint,
     DashboardKPIs,
@@ -107,7 +108,11 @@ def get_dashboard_overview(
     recent = (
         db.execute(
             select(StockMovement)
-            .options(joinedload(StockMovement.item), joinedload(StockMovement.user))
+            .options(
+                joinedload(StockMovement.item),
+                joinedload(StockMovement.user),
+                joinedload(StockMovement.sale),
+            )
             .order_by(desc(StockMovement.created_at), desc(StockMovement.id))
             .limit(10)
         )
@@ -115,9 +120,17 @@ def get_dashboard_overview(
         .all()
     )
 
+    all_sales = (
+        db.execute(select(Sale).options(selectinload(Sale.items)))
+        .scalars()
+        .all()
+    )
+    sales_summary = build_sales_payment_summary(all_sales)
+
     return DashboardOverviewOut(
         kpis=kpis,
         category_distribution=category_distribution,
         stock_trends_30d=stock_trends_30d,
         recent_movements=[serialize_movement(m) for m in recent],
+        sales_summary=sales_summary,
     )

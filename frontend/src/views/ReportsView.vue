@@ -11,7 +11,7 @@
         </p>
       </div>
 
-      <div class="inline-flex rounded-xl bg-slate-200/70 dark:bg-slate-800 p-1 text-sm font-semibold">
+      <div class="inline-flex flex-wrap rounded-xl bg-slate-200/70 dark:bg-slate-800 p-1 text-sm font-semibold">
         <button
           type="button"
           class="rounded-lg px-4 py-1.5 transition"
@@ -27,6 +27,14 @@
           @click="activeTab = 'movements'"
         >
           Movement History
+        </button>
+        <button
+          type="button"
+          class="rounded-lg px-4 py-1.5 transition"
+          :class="activeTab === 'sales' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'"
+          @click="activeTab = 'sales'"
+        >
+          Sales &amp; Payments
         </button>
       </div>
     </div>
@@ -195,7 +203,7 @@
     </template>
 
     <!-- MOVEMENT HISTORY REPORT TAB -->
-    <template v-else>
+    <template v-else-if="activeTab === 'movements'">
       <div class="no-print card p-4 flex flex-wrap items-end gap-3">
         <div class="w-full sm:w-40">
           <label class="form-label">Start Date</label>
@@ -328,6 +336,191 @@
       </template>
     </template>
 
+    <!-- SALES & PAYMENT REPORT TAB -->
+    <template v-else>
+      <div class="no-print card p-4 flex flex-wrap items-end gap-3">
+        <div class="w-full sm:w-36">
+          <label class="form-label">Date From</label>
+          <input v-model="salesFilters.date_from" type="date" class="input-field text-xs" />
+        </div>
+        <div class="w-full sm:w-36">
+          <label class="form-label">Date To</label>
+          <input v-model="salesFilters.date_to" type="date" class="input-field text-xs" />
+        </div>
+        <div class="w-full sm:w-36">
+          <label class="form-label">Payment Method</label>
+          <select v-model="salesFilters.payment_method" class="input-field text-xs">
+            <option value="">All Methods</option>
+            <option value="ABA">ABA</option>
+            <option value="Wing">Wing</option>
+            <option value="ACLEDA">ACLEDA</option>
+            <option value="KHQR">KHQR</option>
+            <option value="Cash">Cash</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+        <div class="w-full sm:w-32">
+          <label class="form-label">Status</label>
+          <select v-model="salesFilters.payment_status" class="input-field text-xs">
+            <option value="">All Statuses</option>
+            <option value="paid">Paid</option>
+            <option value="unpaid">Unpaid</option>
+            <option value="partial">Partial</option>
+          </select>
+        </div>
+        <div class="w-full sm:w-32">
+          <label class="form-label">Discount</label>
+          <select v-model="salesFilters.has_discount" class="input-field text-xs">
+            <option value="">All Sales</option>
+            <option value="true">Has Discount</option>
+            <option value="false">No Discount</option>
+          </select>
+        </div>
+        <div class="ml-auto flex flex-wrap items-center gap-2">
+          <button type="button" class="btn-secondary text-xs" @click="resetSalesFilters">Reset</button>
+          <button type="button" class="btn-secondary text-xs" :disabled="!salesReport" @click="exportSalesReportPdf">
+            <FileDown class="h-4 w-4" />
+            Export Sales &amp; Payment Report (PDF)
+          </button>
+          <button type="button" class="btn-primary text-xs" @click="exportSalesReportCsv">
+            <Download class="h-4 w-4" />
+            Export CSV
+          </button>
+        </div>
+      </div>
+
+      <LoadingSpinner v-if="loadingSales && !salesReport" label="Generating sales & payment report..." />
+
+      <template v-else-if="salesReport">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="card p-4">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Billed Sales</p>
+            <p class="mt-2 text-2xl font-bold font-mono text-indigo-600 dark:text-indigo-400">
+              {{ formatCurrency(salesReport.summary.total_revenue) }}
+            </p>
+            <p class="text-xs text-slate-500 mt-1">{{ formatNumber(salesReport.summary.total_sales_count) }} orders</p>
+          </div>
+          <div class="card p-4">
+            <p class="text-xs font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Paid Revenue</p>
+            <p class="mt-2 text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400">
+              {{ formatCurrency(salesReport.summary.total_paid_revenue) }}
+            </p>
+            <p class="text-xs text-slate-500 mt-1">{{ formatNumber(salesReport.summary.paid_sales_count) }} paid orders</p>
+          </div>
+          <div class="card p-4">
+            <p class="text-xs font-semibold uppercase tracking-wider text-rose-600 dark:text-rose-400">Unpaid / Partial</p>
+            <p class="mt-2 text-2xl font-bold font-mono text-rose-600 dark:text-rose-400">
+              {{ formatCurrency(salesReport.summary.total_unpaid_amount) }}
+            </p>
+            <p class="text-xs text-slate-500 mt-1">
+              {{ formatNumber(salesReport.summary.unpaid_sales_count) }} unpaid · {{ formatNumber(salesReport.summary.partial_sales_count) }} partial
+            </p>
+          </div>
+          <div class="card p-4">
+            <p class="text-xs font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">Total Discounts Given</p>
+            <p class="mt-2 text-2xl font-bold font-mono text-amber-600 dark:text-amber-400">
+              {{ formatCurrency(salesReport.summary.total_discounts_given) }}
+            </p>
+            <p class="text-xs text-slate-500 mt-1">{{ formatNumber(salesReport.summary.discounted_sales_count) }} discounted sales</p>
+          </div>
+        </div>
+
+        <!-- Payment Method Breakdown Table -->
+        <div class="card overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-200/80 dark:border-slate-800">
+            <h2 class="text-base font-semibold text-slate-900 dark:text-white">
+              Sales Summary by Payment Method
+            </h2>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-slate-200/80 dark:divide-slate-800 text-sm">
+              <thead class="bg-slate-50/80 dark:bg-slate-800/50 text-xs uppercase tracking-wider text-slate-500">
+                <tr>
+                  <th class="px-5 py-3 text-left font-semibold">Payment Method</th>
+                  <th class="px-4 py-3 text-right font-semibold">Orders</th>
+                  <th class="px-4 py-3 text-right font-semibold">Paid Orders</th>
+                  <th class="px-4 py-3 text-right font-semibold">Discounts</th>
+                  <th class="px-4 py-3 text-right font-semibold">Paid Revenue</th>
+                  <th class="px-5 py-3 text-right font-semibold">Total Billed</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 dark:divide-slate-800/80 font-mono">
+                <tr v-for="pm in salesReport.summary.by_payment_method" :key="pm.payment_method" class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                  <td class="px-5 py-3 font-sans">
+                    <PaymentMethodBadge :method="pm.payment_method" />
+                  </td>
+                  <td class="px-4 py-3 text-right">{{ formatNumber(pm.sales_count) }}</td>
+                  <td class="px-4 py-3 text-right text-emerald-600 dark:text-emerald-400">{{ formatNumber(pm.paid_count) }}</td>
+                  <td class="px-4 py-3 text-right text-amber-600 dark:text-amber-400">{{ formatCurrency(pm.discount_amount) }}</td>
+                  <td class="px-4 py-3 text-right text-emerald-600 dark:text-emerald-400 font-semibold">{{ formatCurrency(pm.paid_amount) }}</td>
+                  <td class="px-5 py-3 text-right font-bold text-slate-900 dark:text-white">{{ formatCurrency(pm.total_amount) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Detailed Sales Table -->
+        <div class="card overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-200/80 dark:border-slate-800">
+            <h2 class="text-base font-semibold text-slate-900 dark:text-white">
+              Detailed Sales Ledger ({{ salesReport.sales.length }} sales)
+            </h2>
+          </div>
+          <EmptyState
+            v-if="salesReport.sales.length === 0"
+            title="No sales match these report filters"
+            description="Try widening the date range or clearing payment/discount filters."
+          />
+          <div v-else class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-slate-200/80 dark:divide-slate-800 text-sm">
+              <thead class="bg-slate-50/80 dark:bg-slate-800/50 text-xs uppercase tracking-wider text-slate-500">
+                <tr>
+                  <th class="px-4 py-3 text-left font-semibold">Invoice #</th>
+                  <th class="px-4 py-3 text-left font-semibold">Customer</th>
+                  <th class="px-4 py-3 text-left font-semibold">Discount</th>
+                  <th class="px-4 py-3 text-right font-semibold">Total</th>
+                  <th class="px-4 py-3 text-left font-semibold">Method</th>
+                  <th class="px-4 py-3 text-left font-semibold">Status</th>
+                  <th class="px-4 py-3 text-left font-semibold">Paid At</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 dark:divide-slate-800/80">
+                <tr v-for="s in salesReport.sales" :key="s.id" class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                  <td class="px-4 py-3 whitespace-nowrap">
+                    <p class="font-mono font-bold text-indigo-600 dark:text-indigo-400 text-xs">{{ s.invoice_no }}</p>
+                    <p class="text-[11px] text-slate-400">{{ formatDateTime(s.created_at) }}</p>
+                  </td>
+                  <td class="px-4 py-3 whitespace-nowrap">
+                    <p class="font-medium text-slate-900 dark:text-white">{{ s.customer_name }}</p>
+                    <p v-if="s.customer_phone" class="text-xs font-mono text-slate-500">{{ s.customer_phone }}</p>
+                  </td>
+                  <td class="px-4 py-3 whitespace-nowrap text-xs">
+                    <span v-if="s.has_discount" class="font-semibold text-amber-600 dark:text-amber-400">
+                      Yes (-{{ formatCurrency(s.discount_amount) }})
+                    </span>
+                    <span v-else class="text-slate-400">No</span>
+                  </td>
+                  <td class="px-4 py-3 text-right font-mono font-bold whitespace-nowrap">
+                    {{ formatCurrency(s.total_amount) }}
+                  </td>
+                  <td class="px-4 py-3 whitespace-nowrap">
+                    <PaymentMethodBadge :method="s.payment_method" />
+                  </td>
+                  <td class="px-4 py-3 whitespace-nowrap">
+                    <StatusBadge :status="s.payment_status" />
+                  </td>
+                  <td class="px-4 py-3 text-xs text-slate-500 whitespace-nowrap">
+                    {{ s.paid_at ? formatDateTime(s.paid_at) : 'Pending' }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </template>
+    </template>
+
     <StockPrintPreviewModal
       v-model="showPrintModal"
       report-title="Inventory Stock Valuation Report"
@@ -344,9 +537,11 @@ import api, { downloadCsv } from '@/services/api'
 import { useInventoryStore } from '@/stores/inventory'
 import { useToastStore } from '@/stores/toast'
 import { extractErrorMessage, formatCurrency, formatDateTime, formatNumber } from '@/utils/formatters'
+import { generateSalesReportPdf } from '@/utils/pdfExport'
 import StockTrendChart from '@/components/charts/StockTrendChart.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
+import PaymentMethodBadge from '@/components/common/PaymentMethodBadge.vue'
 import StatusBadge from '@/components/common/StatusBadge.vue'
 import StockPrintPreviewModal from '@/components/modals/StockPrintPreviewModal.vue'
 
@@ -410,6 +605,16 @@ const valuation = ref(null)
 const loadingMov = ref(false)
 const movementReport = ref(null)
 
+const salesFilters = reactive({
+  date_from: '',
+  date_to: '',
+  payment_method: '',
+  payment_status: '',
+  has_discount: '',
+})
+const loadingSales = ref(false)
+const salesReport = ref(null)
+
 function buildValParams() {
   const p = {}
   if (valFilters.category_id) p.category_id = Number(valFilters.category_id)
@@ -426,6 +631,17 @@ function buildMovParams() {
   if (movFilters.end_date) p.end_date = movFilters.end_date
   if (movFilters.movement_type) p.movement_type = movFilters.movement_type
   if (movFilters.category_id) p.category_id = Number(movFilters.category_id)
+  return p
+}
+
+function buildSalesParams() {
+  const p = {}
+  if (salesFilters.date_from) p.date_from = salesFilters.date_from
+  if (salesFilters.date_to) p.date_to = salesFilters.date_to
+  if (salesFilters.payment_method) p.payment_method = salesFilters.payment_method
+  if (salesFilters.payment_status) p.payment_status = salesFilters.payment_status
+  if (salesFilters.has_discount === 'true') p.has_discount = true
+  if (salesFilters.has_discount === 'false') p.has_discount = false
   return p
 }
 
@@ -453,8 +669,21 @@ async function fetchMovementReport() {
   }
 }
 
+async function fetchSalesReport() {
+  loadingSales.value = true
+  try {
+    const { data } = await api.get('/api/reports/sales', { params: buildSalesParams() })
+    salesReport.value = data
+  } catch (err) {
+    toast.error(extractErrorMessage(err, 'Failed to load sales & payment report.'))
+  } finally {
+    loadingSales.value = false
+  }
+}
+
 watch(() => ({ ...valFilters }), fetchValuation)
 watch(() => ({ ...movFilters }), fetchMovementReport)
+watch(() => ({ ...salesFilters }), fetchSalesReport)
 
 function resetValuationFilters() {
   valFilters.category_id = ''
@@ -469,6 +698,36 @@ function resetMovementFilters() {
   movFilters.end_date = isoDateDaysAgo(0)
   movFilters.movement_type = ''
   movFilters.category_id = ''
+}
+
+function resetSalesFilters() {
+  salesFilters.date_from = ''
+  salesFilters.date_to = ''
+  salesFilters.payment_method = ''
+  salesFilters.payment_status = ''
+  salesFilters.has_discount = ''
+}
+
+function exportSalesReportPdf() {
+  if (!salesReport.value) return
+  const stamp = new Date().toISOString().slice(0, 10)
+  generateSalesReportPdf({
+    generatedAt: salesReport.value.generated_at,
+    appliedFilters: salesReport.value.applied_filters,
+    summary: salesReport.value.summary,
+    sales: salesReport.value.sales,
+    filename: `doudi-sales-payment-report-${stamp}.pdf`,
+  })
+  toast.success('Sales & Payment Report PDF downloaded.')
+}
+
+async function exportSalesReportCsv() {
+  try {
+    await downloadCsv('/api/reports/sales/csv', buildSalesParams(), 'doudi-sales-report.csv')
+    toast.success('Sales report CSV downloaded.')
+  } catch (err) {
+    toast.error(extractErrorMessage(err, 'Sales CSV export failed.'))
+  }
 }
 
 async function exportValuationCsv() {
@@ -492,5 +751,6 @@ async function exportMovementsCsv() {
 onMounted(() => {
   fetchValuation()
   fetchMovementReport()
+  fetchSalesReport()
 })
 </script>

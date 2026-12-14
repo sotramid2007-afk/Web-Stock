@@ -15,11 +15,13 @@ from app.database import Base, engine, get_db
 from app.routers import (
     auth,
     categories,
+    customers,
     dashboard,
     items,
     movements,
     passkeys,
     reports,
+    sales,
     settings as settings_router,
     suppliers,
 )
@@ -91,7 +93,9 @@ def create_app(custom_settings: Optional[Settings] = None) -> FastAPI:
     application.include_router(dashboard.router)
     application.include_router(categories.router)
     application.include_router(suppliers.router)
+    application.include_router(customers.router)
     application.include_router(items.router)
+    application.include_router(sales.router)
     application.include_router(movements.router)
     application.include_router(reports.router)
     application.include_router(settings_router.router)

@@ -273,6 +273,12 @@
                   </span>
                 </td>
                 <td class="px-4 py-3 text-xs text-slate-600 dark:text-slate-300 max-w-xs">
+                  <span
+                    v-if="m.sale_invoice_no"
+                    class="inline-flex items-center rounded bg-indigo-50 dark:bg-indigo-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-700 dark:text-indigo-300 mr-1.5"
+                  >
+                    {{ m.sale_invoice_no }}
+                  </span>
                   {{ m.note || '—' }}
                 </td>
                 <td class="px-4 py-3 text-xs font-medium text-slate-700 dark:text-slate-300 whitespace-nowrap">

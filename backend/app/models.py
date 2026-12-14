@@ -42,6 +42,9 @@ class User(Base):
     movements: Mapped[List["StockMovement"]] = relationship(
         "StockMovement", back_populates="user"
     )
+    sales: Mapped[List["Sale"]] = relationship(
+        "Sale", back_populates="user"
+    )
     passkeys: Mapped[List["UserPasskey"]] = relationship(
         "UserPasskey",
         back_populates="user",
@@ -135,6 +138,10 @@ class Item(Base):
         back_populates="item",
         order_by="desc(StockMovement.created_at)",
     )
+    sale_items: Mapped[List["SaleItem"]] = relationship(
+        "SaleItem",
+        back_populates="item",
+    )
 
     @property
     def stock_status(self) -> str:
@@ -163,6 +170,9 @@ class StockMovement(Base):
     user_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False, index=True
     )
+    sale_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("sales.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     movement_type: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
     quantity_change: Mapped[int] = mapped_column(Integer, nullable=False)
     note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
@@ -172,3 +182,121 @@ class StockMovement(Base):
 
     item: Mapped["Item"] = relationship("Item", back_populates="movements")
     user: Mapped["User"] = relationship("User", back_populates="movements")
+    sale: Mapped[Optional["Sale"]] = relationship("Sale", back_populates="movements")
+
+
+class Customer(Base):
+    __tablename__ = "customers"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String(160), nullable=False, index=True)
+    phone: Mapped[Optional[str]] = mapped_column(String(40), nullable=True, index=True)
+    address: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now, index=True
+    )
+
+    sales: Mapped[List["Sale"]] = relationship(
+        "Sale",
+        back_populates="customer",
+        order_by="desc(Sale.created_at)",
+    )
+
+
+class Sale(Base):
+    __tablename__ = "sales"
+    __table_args__ = (
+        CheckConstraint("subtotal >= 0", name="ck_sales_subtotal_nonneg"),
+        CheckConstraint("discount_value >= 0", name="ck_sales_discount_value_nonneg"),
+        CheckConstraint("discount_amount >= 0", name="ck_sales_discount_amount_nonneg"),
+        CheckConstraint("total_amount >= 0", name="ck_sales_total_amount_nonneg"),
+        CheckConstraint(
+            "discount_type IN ('none', 'percent', 'fixed')",
+            name="ck_sales_discount_type",
+        ),
+        CheckConstraint(
+            "payment_status IN ('paid', 'unpaid', 'partial')",
+            name="ck_sales_payment_status",
+        ),
+        Index("ix_sales_payment_method_created", "payment_method", "created_at"),
+        Index("ix_sales_status_created", "payment_status", "created_at"),
+        Index("ix_sales_customer_created", "customer_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    invoice_no: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    customer_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("customers.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    subtotal: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    has_discount: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false"), index=True
+    )
+    discount_type: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="none", server_default="none"
+    )
+    discount_value: Mapped[Decimal] = mapped_column(
+        Numeric(12, 2), nullable=False, default=Decimal("0.00"), server_default="0.00"
+    )
+    discount_amount: Mapped[Decimal] = mapped_column(
+        Numeric(12, 2), nullable=False, default=Decimal("0.00"), server_default="0.00"
+    )
+    total_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    payment_method: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="Cash", index=True
+    )
+    payment_status: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="paid", server_default="paid", index=True
+    )
+    paid_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True, index=True
+    )
+    payment_reference: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now, index=True
+    )
+
+    customer: Mapped[Optional["Customer"]] = relationship("Customer", back_populates="sales")
+    user: Mapped["User"] = relationship("User", back_populates="sales")
+    items: Mapped[List["SaleItem"]] = relationship(
+        "SaleItem",
+        back_populates="sale",
+        cascade="all, delete-orphan",
+    )
+    movements: Mapped[List["StockMovement"]] = relationship(
+        "StockMovement",
+        back_populates="sale",
+    )
+
+
+class SaleItem(Base):
+    __tablename__ = "sale_items"
+    __table_args__ = (
+        CheckConstraint("quantity > 0", name="ck_sale_items_quantity_pos"),
+        CheckConstraint("unit_price >= 0", name="ck_sale_items_unit_price_nonneg"),
+        CheckConstraint("item_discount >= 0", name="ck_sale_items_item_discount_nonneg"),
+        CheckConstraint("line_total >= 0", name="ck_sale_items_line_total_nonneg"),
+        Index("ix_sale_items_item_sale", "item_id", "sale_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    sale_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("sales.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    item_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("items.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    unit_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    item_discount: Mapped[Decimal] = mapped_column(
+        Numeric(12, 2), nullable=False, default=Decimal("0.00"), server_default="0.00"
+    )
+    line_total: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+
+    sale: Mapped["Sale"] = relationship("Sale", back_populates="items")
+    item: Mapped["Item"] = relationship("Item", back_populates="sale_items")

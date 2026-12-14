@@ -12,8 +12,12 @@
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
-        <button type="button" class="btn-emerald" @click="openQuickMovement('stock_in')">
-          <ArrowDownLeft class="h-4 w-4" />
+        <button type="button" class="btn-emerald" @click="showSaleModal = true">
+          <Receipt class="h-4 w-4" />
+          Record Sale
+        </button>
+        <button type="button" class="btn-secondary" @click="openQuickMovement('stock_in')">
+          <ArrowDownLeft class="h-4 w-4 text-emerald-600" />
           Stock In
         </button>
         <button type="button" class="btn-danger" @click="openQuickMovement('stock_out')">
@@ -140,6 +144,58 @@
             Immediate restock required
           </p>
         </RouterLink>
+      </div>
+
+      <!-- Sales Summary by Payment Method -->
+      <div v-if="overview.sales_summary" class="card p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-semibold text-slate-900 dark:text-white">
+              Sales &amp; Payment Method Summary
+            </h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+              Revenue breakdown across ABA, Wing, ACLEDA, KHQR, Cash, and total discounts given
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="rounded-lg bg-emerald-50 dark:bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 font-mono">
+              Paid: {{ formatCurrency(overview.sales_summary.total_paid_revenue) }}
+            </span>
+            <span
+              v-if="overview.sales_summary.total_unpaid_amount > 0"
+              class="rounded-lg bg-rose-50 dark:bg-rose-500/15 px-3 py-1.5 text-xs font-semibold text-rose-700 dark:text-rose-300 font-mono"
+            >
+              Unpaid: {{ formatCurrency(overview.sales_summary.total_unpaid_amount) }}
+            </span>
+            <span class="rounded-lg bg-amber-50 dark:bg-amber-500/15 px-3 py-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 font-mono">
+              Discounts: {{ formatCurrency(overview.sales_summary.total_discounts_given) }}
+            </span>
+            <RouterLink to="/sales" class="btn-secondary text-xs py-1.5">
+              Sales History
+              <ArrowRight class="h-3.5 w-3.5" />
+            </RouterLink>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          <RouterLink
+            v-for="row in overview.sales_summary.by_payment_method"
+            :key="row.payment_method"
+            :to="{ name: 'sales', query: { payment_method: row.payment_method } }"
+            class="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 p-3 hover:border-indigo-300 dark:hover:border-indigo-700 transition"
+          >
+            <div class="flex items-center justify-between gap-1">
+              <PaymentMethodBadge :method="row.payment_method" />
+              <span class="text-[11px] font-mono text-slate-500">{{ row.sales_count }}x</span>
+            </div>
+            <p class="mt-2.5 text-lg font-bold font-mono text-slate-900 dark:text-white">
+              {{ formatCurrency(row.total_amount) }}
+            </p>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              Paid: {{ formatCurrency(row.paid_amount) }}
+            </p>
+          </RouterLink>
+        </div>
       </div>
 
       <!-- Charts Row -->
@@ -272,6 +328,7 @@
     <!-- Modals -->
     <ItemFormModal v-model="showItemModal" @saved="fetchOverview" />
     <BulkImportModal v-model="showBulkImport" @imported="fetchOverview" />
+    <RecordSaleModal v-model="showSaleModal" @saved="fetchOverview" />
     <QuickMovementModal
       v-model="showMovementModal"
       :default-type="quickMovementType"
@@ -293,6 +350,7 @@ import {
   FileSpreadsheet,
   PackageX,
   Plus,
+  Receipt,
   User,
 } from 'lucide-vue-next'
 import api, { downloadCsv } from '@/services/api'
@@ -308,10 +366,12 @@ import CategoryDistributionChart from '@/components/charts/CategoryDistributionC
 import StockTrendChart from '@/components/charts/StockTrendChart.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
+import PaymentMethodBadge from '@/components/common/PaymentMethodBadge.vue'
 import StatusBadge from '@/components/common/StatusBadge.vue'
 import ItemFormModal from '@/components/modals/ItemFormModal.vue'
 import BulkImportModal from '@/components/modals/BulkImportModal.vue'
 import QuickMovementModal from '@/components/modals/QuickMovementModal.vue'
+import RecordSaleModal from '@/components/modals/RecordSaleModal.vue'
 
 const toast = useToastStore()
 
@@ -321,6 +381,7 @@ const overview = ref(null)
 const distributionMetric = ref('units')
 const showItemModal = ref(false)
 const showBulkImport = ref(false)
+const showSaleModal = ref(false)
 const showMovementModal = ref(false)
 const quickMovementType = ref('stock_in')
 

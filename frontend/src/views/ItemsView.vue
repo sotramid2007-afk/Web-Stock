@@ -27,6 +27,10 @@
           <FileSpreadsheet class="h-4 w-4" />
           Bulk Import
         </button>
+        <button type="button" class="btn-emerald px-3 py-2 text-xs whitespace-nowrap" @click="openRecordSale(null)">
+          <Receipt class="h-4 w-4" />
+          Record Sale
+        </button>
         <button type="button" class="btn-primary px-3.5 py-2 text-xs whitespace-nowrap" @click="openCreateModal">
           <Plus class="h-4 w-4" />
           Add Stock Item
@@ -239,6 +243,15 @@
                 <div class="inline-flex items-center gap-1">
                   <button
                     type="button"
+                    class="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50/80 dark:bg-indigo-500/10 hover:bg-indigo-100 dark:hover:bg-indigo-500/20 transition"
+                    title="View Sales / Buyers History for this product"
+                    @click="openBuyersHistory(item)"
+                  >
+                    <Users class="h-3.5 w-3.5" />
+                    <span class="hidden sm:inline">Sales / Buyers</span>
+                  </button>
+                  <button
+                    type="button"
                     class="rounded-lg p-1.5 transition"
                     :class="
                       item.is_active
@@ -384,6 +397,16 @@
       :initial-mode="printInitialMode"
       :filters="printFilters"
     />
+    <ItemBuyersModal
+      v-model="showBuyersModal"
+      :item="buyersItem"
+      @record-sale="openSaleFromBuyers"
+    />
+    <RecordSaleModal
+      v-model="showRecordSaleModal"
+      :preselected-item="salePreselectedItem"
+      @saved="fetchItems"
+    />
   </div>
 </template>
 
@@ -401,8 +424,10 @@ import {
   Pencil,
   Plus,
   Printer,
+  Receipt,
   RotateCcw,
   Search,
+  Users,
 } from 'lucide-vue-next'
 import api, { downloadCsv } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
@@ -414,8 +439,10 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import StatusBadge from '@/components/common/StatusBadge.vue'
 import BulkImportModal from '@/components/modals/BulkImportModal.vue'
+import ItemBuyersModal from '@/components/modals/ItemBuyersModal.vue'
 import ItemFormModal from '@/components/modals/ItemFormModal.vue'
 import QuickMovementModal from '@/components/modals/QuickMovementModal.vue'
+import RecordSaleModal from '@/components/modals/RecordSaleModal.vue'
 import StockPrintPreviewModal from '@/components/modals/StockPrintPreviewModal.vue'
 
 const route = useRoute()
@@ -454,6 +481,12 @@ const deleting = ref(false)
 const showBulkImportModal = ref(false)
 const showPrintModal = ref(false)
 const printInitialMode = ref('print')
+
+const showBuyersModal = ref(false)
+const buyersItem = ref(null)
+
+const showRecordSaleModal = ref(false)
+const salePreselectedItem = ref(null)
 
 const hasActiveFilters = computed(
   () => Boolean(filters.search || filters.category_id || filters.supplier_id || filters.stock_status)
@@ -573,6 +606,21 @@ function openStockMove(item) {
 function openPrintPreview(mode) {
   printInitialMode.value = mode
   showPrintModal.value = true
+}
+
+function openBuyersHistory(item) {
+  buyersItem.value = item
+  showBuyersModal.value = true
+}
+
+function openRecordSale(item) {
+  salePreselectedItem.value = item
+  showRecordSaleModal.value = true
+}
+
+function openSaleFromBuyers(item) {
+  showBuyersModal.value = false
+  openRecordSale(item)
 }
 
 function onBulkImported() {

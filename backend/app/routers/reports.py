@@ -7,18 +7,25 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy import desc, select
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.database import get_db
 from app.dependencies import get_current_user
-from app.models import Item, StockMovement, User
+from app.models import Customer, Item, Sale, SaleItem, StockMovement, User
 from app.routers.items import _csv_safe, serialize_item
 from app.routers.movements import _parse_date_bounds, serialize_movement
+from app.routers.sales import (
+    _apply_sales_filters,
+    _parse_date_range,
+    build_sales_payment_summary,
+    serialize_sale,
+)
 from app.schemas import (
     AlertsSummaryOut,
     LowStockAlertItem,
     MovementReportOut,
     MovementReportSummary,
+    SalesReportOut,
     TrendPoint,
     ValuationCategoryRow,
     ValuationReportOut,
@@ -292,7 +299,11 @@ def _query_report_movements(
     stmt = (
         select(StockMovement)
         .join(Item, StockMovement.item_id == Item.id)
-        .options(joinedload(StockMovement.item), joinedload(StockMovement.user))
+        .options(
+            joinedload(StockMovement.item),
+            joinedload(StockMovement.user),
+            joinedload(StockMovement.sale),
+        )
         .order_by(desc(StockMovement.created_at), desc(StockMovement.id))
     )
     if start_dt is not None:
@@ -408,4 +419,175 @@ def export_movement_report_csv(
         iter([output.getvalue()]),
         media_type="text/csv",
         headers={"Content-Disposition": 'attachment; filename="doudi-movement-history.csv"'},
+    )
+
+
+def _query_report_sales(
+    db: Session,
+    date_from: Optional[str],
+    date_to: Optional[str],
+    payment_method: Optional[str],
+    payment_status: Optional[str],
+    has_discount: Optional[bool],
+    customer_id: Optional[int],
+):
+    start_dt, end_dt = _parse_date_range(date_from, date_to)
+    stmt = _apply_sales_filters(
+        select(Sale).options(
+            joinedload(Sale.customer),
+            joinedload(Sale.user),
+            selectinload(Sale.items).joinedload(SaleItem.item),
+        ),
+        customer_id=customer_id,
+        walk_in_only=(customer_id == 0),
+        item_id=None,
+        payment_method=payment_method,
+        has_discount=has_discount,
+        payment_status=payment_status,
+        start_dt=start_dt,
+        end_dt=end_dt,
+        search=None,
+    )
+    return db.execute(stmt.order_by(desc(Sale.created_at), desc(Sale.id))).scalars().all()
+
+
+@router.get("/sales", response_model=SalesReportOut)
+def get_sales_payment_report(
+    date_from: Optional[str] = Query(default=None),
+    date_to: Optional[str] = Query(default=None),
+    start_date: Optional[str] = Query(default=None),
+    end_date: Optional[str] = Query(default=None),
+    payment_method: Optional[str] = Query(default=None),
+    payment_status: Optional[str] = Query(
+        default=None, pattern="^(paid|unpaid|partial)$"
+    ),
+    has_discount: Optional[bool] = Query(default=None),
+    customer_id: Optional[int] = Query(default=None, ge=0),
+    _user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    effective_from = date_from or start_date
+    effective_to = date_to or end_date
+    sales = _query_report_sales(
+        db,
+        effective_from,
+        effective_to,
+        payment_method,
+        payment_status,
+        has_discount,
+        customer_id,
+    )
+    summary = build_sales_payment_summary(sales)
+
+    customer_label = "All Customers"
+    if customer_id == 0:
+        customer_label = "Walk-in Customers"
+    elif customer_id is not None:
+        cust = db.get(Customer, customer_id)
+        customer_label = cust.name if cust else f"Customer #{customer_id}"
+
+    applied_filters = {
+        "customer": customer_label,
+        "payment_method": payment_method.strip() if payment_method and payment_method.strip() else "All Methods",
+        "payment_status": payment_status.capitalize() if payment_status else "All Statuses",
+        "has_discount": (
+            "Has Discount" if has_discount is True else ("No Discount" if has_discount is False else "All")
+        ),
+        "date_range": (
+            f"{effective_from or '...'} to {effective_to or '...'}"
+            if (effective_from or effective_to)
+            else "All Dates"
+        ),
+    }
+
+    return SalesReportOut(
+        generated_at=datetime.now(timezone.utc),
+        applied_filters=applied_filters,
+        summary=summary,
+        sales=[serialize_sale(s) for s in sales],
+    )
+
+
+@router.get("/sales/csv")
+def export_sales_report_csv(
+    date_from: Optional[str] = Query(default=None),
+    date_to: Optional[str] = Query(default=None),
+    start_date: Optional[str] = Query(default=None),
+    end_date: Optional[str] = Query(default=None),
+    payment_method: Optional[str] = Query(default=None),
+    payment_status: Optional[str] = Query(
+        default=None, pattern="^(paid|unpaid|partial)$"
+    ),
+    has_discount: Optional[bool] = Query(default=None),
+    customer_id: Optional[int] = Query(default=None, ge=0),
+    _user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    effective_from = date_from or start_date
+    effective_to = date_to or end_date
+    sales = _query_report_sales(
+        db,
+        effective_from,
+        effective_to,
+        payment_method,
+        payment_status,
+        has_discount,
+        customer_id,
+    )
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(
+        [
+            "Invoice No",
+            "Sold At (UTC)",
+            "Customer Name",
+            "Customer Phone",
+            "Products",
+            "Subtotal",
+            "Has Discount",
+            "Discount Type",
+            "Discount Value",
+            "Discount Amount",
+            "Total Amount",
+            "Payment Method",
+            "Payment Status",
+            "Paid At (UTC)",
+            "Payment Reference",
+            "Recorded By",
+            "Note",
+        ]
+    )
+    for s in sales:
+        products_desc = "; ".join(
+            f"{si.item.name if si.item else 'Item'} x{si.quantity}"
+            for si in (s.items or [])
+        )
+        writer.writerow(
+            [
+                _csv_safe(s.invoice_no),
+                s.created_at.isoformat() if s.created_at else "",
+                _csv_safe(s.customer.name if s.customer else "Walk-in Customer"),
+                _csv_safe(s.customer.phone if s.customer and s.customer.phone else ""),
+                _csv_safe(products_desc),
+                f"{float(s.subtotal):.2f}",
+                "Yes" if s.has_discount else "No",
+                s.discount_type,
+                f"{float(s.discount_value):.2f}",
+                f"{float(s.discount_amount):.2f}",
+                f"{float(s.total_amount):.2f}",
+                _csv_safe(s.payment_method),
+                s.payment_status,
+                s.paid_at.isoformat() if s.paid_at else "",
+                _csv_safe(s.payment_reference or ""),
+                _csv_safe(s.user.username if s.user else ""),
+                _csv_safe(s.note or ""),
+            ]
+        )
+
+    output.seek(0)
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="doudi-sales-report.csv"'},
     )

@@ -95,7 +95,7 @@
             </div>
           </div>
 
-          <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+          <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-3">
             <div class="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 p-3.5">
               <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Active SKUs</p>
               <p class="mt-1.5 text-2xl font-bold font-mono text-slate-900 dark:text-white">
@@ -112,6 +112,19 @@
               <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Movements</p>
               <p class="mt-1.5 text-2xl font-bold font-mono text-slate-900 dark:text-white">
                 {{ formatNumber(summary.movements_count) }}
+              </p>
+            </div>
+            <div class="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 p-3.5">
+              <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Sales Orders</p>
+              <p class="mt-1.5 text-2xl font-bold font-mono text-indigo-600 dark:text-indigo-400">
+                {{ formatNumber(summary.sales_count || 0) }}
+              </p>
+              <p class="text-[10px] text-slate-400 mt-0.5">{{ formatNumber(summary.sale_items_count || 0) }} line item(s)</p>
+            </div>
+            <div class="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 p-3.5">
+              <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Customers</p>
+              <p class="mt-1.5 text-2xl font-bold font-mono text-slate-900 dark:text-white">
+                {{ formatNumber(summary.customers_count || 0) }}
               </p>
             </div>
             <div class="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 p-3.5">
@@ -157,7 +170,7 @@
                   Full Backup &amp; Restore
                 </h2>
                 <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Export a complete snapshot of all categories, suppliers, active &amp; archived items, and stock movements in JSON or multi-table CSV format (passwords and passkeys are excluded).
+                  Export a complete snapshot of all categories, suppliers, active &amp; archived items, customers, sales, sale items, and stock movements in JSON or multi-table CSV format (passwords and passkeys are excluded).
                 </p>
               </div>
             </div>
@@ -228,6 +241,10 @@
                   <li class="flex items-center gap-2">
                     <Trash2 class="h-3.5 w-3.5 text-rose-500 shrink-0" />
                     All <strong>{{ formatNumber(summary.movements_count) }}</strong> stock movement audit logs
+                  </li>
+                  <li class="flex items-center gap-2">
+                    <Trash2 class="h-3.5 w-3.5 text-rose-500 shrink-0" />
+                    All <strong>{{ formatNumber(summary.sales_count || 0) }}</strong> sales orders, <strong>{{ formatNumber(summary.sale_items_count || 0) }}</strong> sale items &amp; <strong>{{ formatNumber(summary.customers_count || 0) }}</strong> customers
                   </li>
                   <li class="flex items-center gap-2">
                     <Trash2 class="h-3.5 w-3.5 text-rose-500 shrink-0" />
@@ -474,7 +491,7 @@ async function executeClearData() {
     showClearModal.value = false
     removeStaffUsers.value = false
     toast.success(
-      `Cleared ${data.deleted_items} items, ${data.deleted_movements} movements, ${data.deleted_categories} categories, and ${data.deleted_suppliers} suppliers. IDs reset cleanly.`
+      `Cleared ${data.deleted_items} items, ${data.deleted_sales} sales, ${data.deleted_customers} customers, ${data.deleted_movements} movements, ${data.deleted_categories} categories, and ${data.deleted_suppliers} suppliers.`
     )
     await Promise.all([fetchSummary(), inventory.bootstrapLookups()])
   } catch (err) {
@@ -546,7 +563,7 @@ async function executeRestoreJson() {
     showRestoreModal.value = false
     pendingRestoreFile.value = null
     toast.success(
-      `Restored ${data.restored_items} items, ${data.restored_movements} movements, ${data.restored_categories} categories, and ${data.restored_suppliers} suppliers.`
+      `Restored ${data.restored_items} items, ${data.restored_sales} sales, ${data.restored_customers} customers, ${data.restored_movements} movements, ${data.restored_categories} categories, and ${data.restored_suppliers} suppliers.`
     )
     await Promise.all([fetchSummary(), inventory.bootstrapLookups()])
   } catch (err) {

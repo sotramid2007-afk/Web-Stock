@@ -119,9 +119,11 @@ import {
   LayoutDashboard,
   PanelLeftClose,
   PanelLeftOpen,
+  Receipt,
   Settings,
   ShieldCheck,
   Truck,
+  Users,
   X,
   Zap,
 } from 'lucide-vue-next'
@@ -143,6 +145,8 @@ const navItems = computed(() => {
   const base = [
     { label: 'Dashboard', to: '/', icon: LayoutDashboard },
     { label: 'Stock Catalog', to: '/items', icon: Boxes },
+    { label: 'Sales & Payments', to: '/sales', icon: Receipt },
+    { label: 'Customers', to: '/customers', icon: Users },
     { label: 'Stock Movements', to: '/movements', icon: ArrowLeftRight },
     { label: 'Low-Stock Alerts', to: '/alerts', icon: AlertTriangle, badge: inventory.alertCount },
     { label: 'Categories', to: '/categories', icon: FolderKanban },

@@ -57,6 +57,20 @@ export function resolveImageUrl(url) {
   return `${base}${url}`
 }
 
+export function toLocalDateTimeInput(dateInput = new Date()) {
+  const d = dateInput instanceof Date ? dateInput : new Date(dateInput)
+  if (Number.isNaN(d.getTime())) return ''
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+export function localDateTimeToIso(localVal) {
+  if (!localVal) return null
+  const d = new Date(localVal)
+  if (Number.isNaN(d.getTime())) return null
+  return d.toISOString()
+}
+
 export function extractErrorMessage(error, fallback = 'Something went wrong. Please try again.') {
   const detail = error?.response?.data?.detail
   if (typeof detail === 'string') return detail

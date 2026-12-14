@@ -26,6 +26,18 @@ const routes = [
         meta: { title: 'Stock Catalog' },
       },
       {
+        path: 'sales',
+        name: 'sales',
+        component: () => import('@/views/SalesView.vue'),
+        meta: { title: 'Sales & Payment Tracking' },
+      },
+      {
+        path: 'customers',
+        name: 'customers',
+        component: () => import('@/views/CustomersView.vue'),
+        meta: { title: 'Customers' },
+      },
+      {
         path: 'movements',
         name: 'movements',
         component: () => import('@/views/MovementsView.vue'),

@@ -8,6 +8,8 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 RoleType = Literal["admin", "staff"]
 MovementType = Literal["stock_in", "stock_out", "adjustment"]
 StockStatusType = Literal["in_stock", "low_stock", "out_of_stock"]
+DiscountType = Literal["none", "percent", "fixed"]
+PaymentStatusType = Literal["paid", "unpaid", "partial"]
 
 
 # ---------------------------------------------------------------------------
@@ -377,6 +379,9 @@ class DataSummaryOut(BaseModel):
     movements_count: int
     categories_count: int
     suppliers_count: int
+    customers_count: int = 0
+    sales_count: int = 0
+    sale_items_count: int = 0
     admin_users_count: int
     staff_users_count: int
     is_empty: bool
@@ -388,6 +393,9 @@ class BackupRestoreOut(BaseModel):
     restored_suppliers: int
     restored_items: int
     restored_movements: int
+    restored_customers: int = 0
+    restored_sales: int = 0
+    restored_sale_items: int = 0
 
 
 class ClearSampleDataRequest(BaseModel):
@@ -404,6 +412,9 @@ class ClearSampleDataOut(BaseModel):
     deleted_movements: int
     deleted_categories: int
     deleted_suppliers: int
+    deleted_customers: int = 0
+    deleted_sales: int = 0
+    deleted_sale_items: int = 0
     deleted_staff_users: int
     preserved_admin_users: int
     sequences_reset: bool
@@ -439,6 +450,8 @@ class StockMovementOut(BaseModel):
     item_is_active: bool = True
     user_id: int
     username: str
+    sale_id: Optional[int] = None
+    sale_invoice_no: Optional[str] = None
     movement_type: MovementType
     quantity_change: int
     resulting_quantity: Optional[int] = None
@@ -482,11 +495,261 @@ class TrendPoint(BaseModel):
     adjustments: int
 
 
+# ---------------------------------------------------------------------------
+# Customers, Sales & Payments
+# ---------------------------------------------------------------------------
+class CustomerBase(BaseModel):
+    name: str = Field(..., min_length=1, max_length=160)
+    phone: Optional[str] = Field(default=None, max_length=40)
+    address: Optional[str] = Field(default=None, max_length=500)
+    note: Optional[str] = Field(default=None, max_length=1000)
+
+    @field_validator("name")
+    @classmethod
+    def clean_customer_name(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Customer name cannot be empty.")
+        return cleaned
+
+    @field_validator("phone", "address", "note", mode="before")
+    @classmethod
+    def empty_optional_to_none(cls, value):
+        if isinstance(value, str):
+            cleaned = value.strip()
+            return cleaned or None
+        return value
+
+
+class CustomerCreate(CustomerBase):
+    pass
+
+
+class CustomerUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=160)
+    phone: Optional[str] = Field(default=None, max_length=40)
+    address: Optional[str] = Field(default=None, max_length=500)
+    note: Optional[str] = Field(default=None, max_length=1000)
+
+    @field_validator("name")
+    @classmethod
+    def clean_customer_name(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Customer name cannot be empty.")
+        return cleaned
+
+    @field_validator("phone", "address", "note", mode="before")
+    @classmethod
+    def empty_optional_to_none(cls, value):
+        if isinstance(value, str):
+            cleaned = value.strip()
+            return cleaned or None
+        return value
+
+
+class CustomerOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    phone: Optional[str] = None
+    address: Optional[str] = None
+    note: Optional[str] = None
+    created_at: datetime
+    sales_count: int = 0
+    total_spent: float = 0.0
+
+
+class SaleItemCreate(BaseModel):
+    item_id: int = Field(..., gt=0)
+    quantity: int = Field(..., gt=0, le=1_000_000)
+    unit_price: Optional[Decimal] = Field(
+        default=None, ge=0, max_digits=12, decimal_places=2, allow_inf_nan=False
+    )
+    item_discount: Decimal = Field(
+        default=Decimal("0.00"), ge=0, max_digits=12, decimal_places=2, allow_inf_nan=False
+    )
+
+
+class SaleCreate(BaseModel):
+    customer_id: Optional[int] = Field(default=None, gt=0)
+    items: List[SaleItemCreate] = Field(..., min_length=1)
+    has_discount: Optional[bool] = Field(default=None)
+    discount_type: DiscountType = Field(default="none")
+    discount_value: Decimal = Field(
+        default=Decimal("0.00"), ge=0, max_digits=12, decimal_places=2, allow_inf_nan=False
+    )
+    payment_method: str = Field(default="Cash", min_length=1, max_length=64)
+    payment_status: PaymentStatusType = Field(default="paid")
+    paid_at: Optional[datetime] = None
+    payment_reference: Optional[str] = Field(default=None, max_length=120)
+    note: Optional[str] = Field(default=None, max_length=1000)
+
+    @field_validator("payment_method")
+    @classmethod
+    def clean_payment_method(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Payment method cannot be empty.")
+        return cleaned
+
+    @field_validator("payment_reference", "note", mode="before")
+    @classmethod
+    def clean_optional_text(cls, value):
+        if isinstance(value, str):
+            cleaned = value.strip()
+            return cleaned or None
+        return value
+
+
+class SaleMarkPaidRequest(BaseModel):
+    payment_method: Optional[str] = Field(default=None, min_length=1, max_length=64)
+    payment_reference: Optional[str] = Field(default=None, max_length=120)
+    paid_at: Optional[datetime] = None
+    payment_status: Literal["paid", "partial"] = Field(default="paid")
+    note: Optional[str] = Field(default=None, max_length=1000)
+
+    @field_validator("payment_method")
+    @classmethod
+    def clean_payment_method(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Payment method cannot be empty.")
+        return cleaned
+
+    @field_validator("payment_reference", "note", mode="before")
+    @classmethod
+    def clean_optional_text(cls, value):
+        if isinstance(value, str):
+            cleaned = value.strip()
+            return cleaned or None
+        return value
+
+
+class SaleItemOut(BaseModel):
+    id: int
+    sale_id: int
+    item_id: int
+    item_sku: str
+    item_name: str
+    item_unit: str
+    quantity: int
+    unit_price: float
+    item_discount: float
+    line_total: float
+
+
+class SaleOut(BaseModel):
+    id: int
+    invoice_no: str
+    customer_id: Optional[int] = None
+    customer_name: str
+    customer_phone: Optional[str] = None
+    user_id: int
+    username: str
+    subtotal: float
+    has_discount: bool
+    discount_type: DiscountType
+    discount_value: float
+    discount_amount: float
+    total_amount: float
+    payment_method: str
+    payment_status: PaymentStatusType
+    paid_at: Optional[datetime] = None
+    payment_reference: Optional[str] = None
+    note: Optional[str] = None
+    created_at: datetime
+    items: List[SaleItemOut]
+
+
+class PaymentMethodTotalOut(BaseModel):
+    payment_method: str
+    sales_count: int = 0
+    paid_count: int = 0
+    unpaid_count: int = 0
+    total_amount: float = 0.0
+    paid_amount: float = 0.0
+    discount_amount: float = 0.0
+
+
+class SalesPaymentSummaryOut(BaseModel):
+    total_sales_count: int = 0
+    paid_sales_count: int = 0
+    unpaid_sales_count: int = 0
+    partial_sales_count: int = 0
+    total_revenue: float = 0.0
+    total_paid_revenue: float = 0.0
+    total_unpaid_amount: float = 0.0
+    total_discounts_given: float = 0.0
+    discounted_sales_count: int = 0
+    payment_totals: Dict[str, float] = Field(default_factory=dict)
+    by_payment_method: List[PaymentMethodTotalOut] = Field(default_factory=list)
+
+
+class PaginatedSalesOut(BaseModel):
+    sales: List[SaleOut]
+    total: int
+    page: int
+    page_size: int
+    total_pages: int
+    summary: SalesPaymentSummaryOut
+
+
+class SalesReportOut(BaseModel):
+    generated_at: datetime
+    applied_filters: dict
+    summary: SalesPaymentSummaryOut
+    sales: List[SaleOut]
+
+
+class ItemSaleBuyerRow(BaseModel):
+    sale_id: int
+    invoice_no: str
+    customer_id: Optional[int] = None
+    customer_name: str
+    customer_phone: Optional[str] = None
+    quantity_sold: int
+    unit_price: float
+    item_discount: float
+    line_total: float
+    has_discount: bool
+    discount_type: DiscountType
+    discount_value: float
+    discount_amount: float
+    final_paid_amount: float
+    sale_total_amount: float
+    payment_method: str
+    payment_status: PaymentStatusType
+    paid_at: Optional[datetime] = None
+    payment_reference: Optional[str] = None
+    sold_at: datetime
+    sold_by: str
+
+
+class ItemSalesHistoryOut(BaseModel):
+    item_id: int
+    item_sku: str
+    item_name: str
+    item_unit: str
+    current_stock: int
+    selling_price: float
+    total_units_sold: int
+    total_sales_count: int
+    total_revenue: float
+    sales: List[ItemSaleBuyerRow]
+
+
 class DashboardOverviewOut(BaseModel):
     kpis: DashboardKPIs
     category_distribution: List[CategoryDistributionPoint]
     stock_trends_30d: List[TrendPoint]
     recent_movements: List[StockMovementOut]
+    sales_summary: SalesPaymentSummaryOut = Field(default_factory=SalesPaymentSummaryOut)
 
 
 class LowStockAlertItem(BaseModel):

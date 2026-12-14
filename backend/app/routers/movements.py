@@ -31,6 +31,8 @@ def serialize_movement(
         item_is_active=bool(movement.item.is_active) if movement.item else False,
         user_id=movement.user_id,
         username=movement.user.username if movement.user else "system",
+        sale_id=movement.sale_id,
+        sale_invoice_no=movement.sale.invoice_no if movement.sale else None,
         movement_type=movement.movement_type,
         quantity_change=movement.quantity_change,
         resulting_quantity=resulting_quantity,
@@ -88,7 +90,11 @@ def list_movements(
         select(StockMovement)
         .join(Item, StockMovement.item_id == Item.id)
         .join(User, StockMovement.user_id == User.id)
-        .options(joinedload(StockMovement.item), joinedload(StockMovement.user))
+        .options(
+            joinedload(StockMovement.item),
+            joinedload(StockMovement.user),
+            joinedload(StockMovement.sale),
+        )
     )
     count_stmt = (
         select(func.count(StockMovement.id))
@@ -267,7 +273,11 @@ def record_movement(
         db.execute(
             select(StockMovement)
             .where(StockMovement.id == movement.id)
-            .options(joinedload(StockMovement.item), joinedload(StockMovement.user))
+            .options(
+                joinedload(StockMovement.item),
+                joinedload(StockMovement.user),
+                joinedload(StockMovement.sale),
+            )
         )
         .scalar_one()
     )

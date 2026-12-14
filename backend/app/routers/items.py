@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.config import get_settings
 from app.database import get_db
 from app.dependencies import get_current_user, require_admin
-from app.models import Category, Item, StockMovement, Supplier, User, utc_now
+from app.models import Category, Item, Sale, SaleItem, StockMovement, Supplier, User, utc_now
 from app.storage import delete_product_image, upload_product_image
 from app.schemas import (
     BulkImportResultOut,
@@ -23,6 +23,8 @@ from app.schemas import (
     ItemCreate,
     ItemDeleteOut,
     ItemOut,
+    ItemSaleBuyerRow,
+    ItemSalesHistoryOut,
     ItemUpdate,
     PaginatedItemsOut,
     StockSheetReportOut,
@@ -823,6 +825,97 @@ async def upload_item_image(
     }
 
 
+@router.get("/{item_id}/sales", response_model=ItemSalesHistoryOut)
+def get_item_sales_history(
+    item_id: int,
+    _user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Product Buyer Lookup: returns every sale for a specific product with buyer, discount & payment info."""
+    item = db.get(Item, item_id)
+    if not item:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found.")
+
+    sale_items = (
+        db.execute(
+            select(SaleItem)
+            .join(Sale, SaleItem.sale_id == Sale.id)
+            .where(SaleItem.item_id == item_id)
+            .options(
+                joinedload(SaleItem.sale).joinedload(Sale.customer),
+                joinedload(SaleItem.sale).joinedload(Sale.user),
+            )
+            .order_by(desc(Sale.created_at), desc(Sale.id), desc(SaleItem.id))
+        )
+        .scalars()
+        .all()
+    )
+
+    rows: List[ItemSaleBuyerRow] = []
+    total_units_sold = 0
+    total_revenue = Decimal("0.00")
+    seen_sale_ids = set()
+
+    for si in sale_items:
+        sale = si.sale
+        seen_sale_ids.add(sale.id)
+        total_units_sold += si.quantity
+
+        line_total = Decimal(si.line_total)
+        sale_subtotal = Decimal(sale.subtotal)
+        sale_discount = Decimal(sale.discount_amount)
+
+        # Prorate order-level discount across lines (exact match to sale.total_amount for 1-item sales)
+        if sale_subtotal > 0 and sale_discount > 0:
+            prorated_order_discount = (line_total * sale_discount / sale_subtotal).quantize(
+                Decimal("0.01")
+            )
+        else:
+            prorated_order_discount = Decimal("0.00")
+
+        final_paid = max(Decimal("0.00"), (line_total - prorated_order_discount).quantize(Decimal("0.01")))
+        total_revenue += final_paid
+
+        rows.append(
+            ItemSaleBuyerRow(
+                sale_id=sale.id,
+                invoice_no=sale.invoice_no,
+                customer_id=sale.customer_id,
+                customer_name=sale.customer.name if sale.customer else "Walk-in Customer",
+                customer_phone=sale.customer.phone if sale.customer else None,
+                quantity_sold=si.quantity,
+                unit_price=round(float(si.unit_price), 2),
+                item_discount=round(float(si.item_discount), 2),
+                line_total=round(float(line_total), 2),
+                has_discount=bool(sale.has_discount or si.item_discount > 0),
+                discount_type=sale.discount_type,
+                discount_value=round(float(sale.discount_value), 2),
+                discount_amount=round(float(prorated_order_discount + Decimal(si.item_discount)), 2),
+                final_paid_amount=round(float(final_paid), 2),
+                sale_total_amount=round(float(sale.total_amount), 2),
+                payment_method=sale.payment_method,
+                payment_status=sale.payment_status,
+                paid_at=sale.paid_at,
+                payment_reference=sale.payment_reference,
+                sold_at=sale.created_at,
+                sold_by=sale.user.username if sale.user else "system",
+            )
+        )
+
+    return ItemSalesHistoryOut(
+        item_id=item.id,
+        item_sku=item.sku,
+        item_name=item.name,
+        item_unit=item.unit,
+        current_stock=item.quantity,
+        selling_price=round(float(item.selling_price), 2),
+        total_units_sold=total_units_sold,
+        total_sales_count=len(seen_sale_ids),
+        total_revenue=round(float(total_revenue), 2),
+        sales=rows,
+    )
+
+
 @router.get("/{item_id}", response_model=ItemOut)
 def get_item(
     item_id: int,
@@ -1040,8 +1133,11 @@ def delete_item(
     has_movements = db.execute(
         select(StockMovement.id).where(StockMovement.item_id == item_id).limit(1)
     ).scalar_one_or_none()
+    has_sales = db.execute(
+        select(SaleItem.id).where(SaleItem.item_id == item_id).limit(1)
+    ).scalar_one_or_none()
 
-    if has_movements is not None:
+    if has_movements is not None or has_sales is not None:
         item.is_active = False
         item.updated_at = utc_now()
         db.commit()

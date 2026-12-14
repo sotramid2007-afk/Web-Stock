@@ -14,7 +14,17 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.database import get_db
 from app.dependencies import require_admin
-from app.models import Category, Item, StockMovement, Supplier, User, utc_now
+from app.models import (
+    Category,
+    Customer,
+    Item,
+    Sale,
+    SaleItem,
+    StockMovement,
+    Supplier,
+    User,
+    utc_now,
+)
 from app.routers.items import _csv_safe
 from app.schemas import (
     BackupRestoreOut,
@@ -42,6 +52,9 @@ def get_data_summary(
     movements_count = int(db.execute(select(func.count(StockMovement.id))).scalar_one() or 0)
     categories_count = int(db.execute(select(func.count(Category.id))).scalar_one() or 0)
     suppliers_count = int(db.execute(select(func.count(Supplier.id))).scalar_one() or 0)
+    customers_count = int(db.execute(select(func.count(Customer.id))).scalar_one() or 0)
+    sales_count = int(db.execute(select(func.count(Sale.id))).scalar_one() or 0)
+    sale_items_count = int(db.execute(select(func.count(SaleItem.id))).scalar_one() or 0)
     admin_users_count = int(
         db.execute(select(func.count(User.id)).where(User.role == "admin")).scalar_one() or 0
     )
@@ -55,6 +68,9 @@ def get_data_summary(
         and movements_count == 0
         and categories_count == 0
         and suppliers_count == 0
+        and customers_count == 0
+        and sales_count == 0
+        and sale_items_count == 0
     )
 
     return DataSummaryOut(
@@ -63,6 +79,9 @@ def get_data_summary(
         movements_count=movements_count,
         categories_count=categories_count,
         suppliers_count=suppliers_count,
+        customers_count=customers_count,
+        sales_count=sales_count,
+        sale_items_count=sale_items_count,
         admin_users_count=admin_users_count,
         staff_users_count=staff_users_count,
         is_empty=is_empty,
@@ -71,7 +90,15 @@ def get_data_summary(
 
 def _reset_auto_increment_sequences(db: Session) -> bool:
     dialect = db.bind.dialect.name if db.bind is not None else ""
-    tables = ("stock_movements", "items", "categories", "suppliers")
+    tables = (
+        "stock_movements",
+        "sale_items",
+        "sales",
+        "customers",
+        "items",
+        "categories",
+        "suppliers",
+    )
 
     if dialect == "sqlite":
         has_seq = db.execute(
@@ -127,11 +154,17 @@ def clear_sample_data(
         )
 
     deleted_movements = int(db.execute(select(func.count(StockMovement.id))).scalar_one() or 0)
+    deleted_sale_items = int(db.execute(select(func.count(SaleItem.id))).scalar_one() or 0)
+    deleted_sales = int(db.execute(select(func.count(Sale.id))).scalar_one() or 0)
+    deleted_customers = int(db.execute(select(func.count(Customer.id))).scalar_one() or 0)
     deleted_items = int(db.execute(select(func.count(Item.id))).scalar_one() or 0)
     deleted_categories = int(db.execute(select(func.count(Category.id))).scalar_one() or 0)
     deleted_suppliers = int(db.execute(select(func.count(Supplier.id))).scalar_one() or 0)
 
     db.execute(delete(StockMovement))
+    db.execute(delete(SaleItem))
+    db.execute(delete(Sale))
+    db.execute(delete(Customer))
     db.execute(delete(Item))
     db.execute(delete(Category))
     db.execute(delete(Supplier))
@@ -153,11 +186,14 @@ def clear_sample_data(
     )
 
     return ClearSampleDataOut(
-        message="All sample/beta inventory data has been cleared. Admin accounts are preserved and IDs are reset.",
+        message="All sample/beta inventory, customer, and sales data has been cleared. Admin accounts are preserved and IDs are reset.",
         deleted_items=deleted_items,
         deleted_movements=deleted_movements,
         deleted_categories=deleted_categories,
         deleted_suppliers=deleted_suppliers,
+        deleted_customers=deleted_customers,
+        deleted_sales=deleted_sales,
+        deleted_sale_items=deleted_sale_items,
         deleted_staff_users=deleted_staff_users,
         preserved_admin_users=preserved_admins,
         sequences_reset=sequences_reset,
@@ -171,16 +207,21 @@ def _collect_backup_snapshot(db: Session) -> dict:
     categories = db.execute(select(Category).order_by(Category.id.asc())).scalars().all()
     suppliers = db.execute(select(Supplier).order_by(Supplier.id.asc())).scalars().all()
     items = db.execute(select(Item).order_by(Item.id.asc())).scalars().all()
+    customers = db.execute(select(Customer).order_by(Customer.id.asc())).scalars().all()
+    sales = db.execute(select(Sale).order_by(Sale.id.asc())).scalars().all()
+    sale_items = db.execute(select(SaleItem).order_by(SaleItem.id.asc())).scalars().all()
     movements = db.execute(select(StockMovement).order_by(StockMovement.id.asc())).scalars().all()
     users = db.execute(select(User).order_by(User.id.asc())).scalars().all()
 
     cat_names = {c.id: c.name for c in categories}
     sup_names = {s.id: s.name for s in suppliers}
     item_skus = {i.id: i.sku for i in items}
+    customer_names = {c.id: c.name for c in customers}
+    sale_invoices = {s.id: s.invoice_no for s in sales}
     usernames = {u.id: u.username for u in users}
 
     return {
-        "schema_version": "1.0",
+        "schema_version": "1.1",
         "application": settings.app_name,
         "exported_at": utc_now().isoformat(),
         "counts": {
@@ -189,6 +230,9 @@ def _collect_backup_snapshot(db: Session) -> dict:
             "items": len(items),
             "active_items": sum(1 for i in items if i.is_active),
             "archived_items": sum(1 for i in items if not i.is_active),
+            "customers": len(customers),
+            "sales": len(sales),
+            "sale_items": len(sale_items),
             "stock_movements": len(movements),
             "users": len(users),
         },
@@ -228,6 +272,56 @@ def _collect_backup_snapshot(db: Session) -> dict:
                 }
                 for i in items
             ],
+            "customers": [
+                {
+                    "id": c.id,
+                    "name": c.name,
+                    "phone": c.phone,
+                    "address": c.address,
+                    "note": c.note,
+                    "created_at": c.created_at.isoformat() if c.created_at else None,
+                }
+                for c in customers
+            ],
+            "sales": [
+                {
+                    "id": s.id,
+                    "invoice_no": s.invoice_no,
+                    "customer_id": s.customer_id,
+                    "customer_name": customer_names.get(s.customer_id, "Walk-in Customer")
+                    if s.customer_id
+                    else "Walk-in Customer",
+                    "user_id": s.user_id,
+                    "username": usernames.get(s.user_id, ""),
+                    "subtotal": f"{float(s.subtotal):.2f}",
+                    "has_discount": bool(s.has_discount),
+                    "discount_type": s.discount_type,
+                    "discount_value": f"{float(s.discount_value):.2f}",
+                    "discount_amount": f"{float(s.discount_amount):.2f}",
+                    "total_amount": f"{float(s.total_amount):.2f}",
+                    "payment_method": s.payment_method,
+                    "payment_status": s.payment_status,
+                    "paid_at": s.paid_at.isoformat() if s.paid_at else None,
+                    "payment_reference": s.payment_reference,
+                    "note": s.note,
+                    "created_at": s.created_at.isoformat() if s.created_at else None,
+                }
+                for s in sales
+            ],
+            "sale_items": [
+                {
+                    "id": si.id,
+                    "sale_id": si.sale_id,
+                    "invoice_no": sale_invoices.get(si.sale_id, ""),
+                    "item_id": si.item_id,
+                    "item_sku": item_skus.get(si.item_id, ""),
+                    "quantity": si.quantity,
+                    "unit_price": f"{float(si.unit_price):.2f}",
+                    "item_discount": f"{float(si.item_discount):.2f}",
+                    "line_total": f"{float(si.line_total):.2f}",
+                }
+                for si in sale_items
+            ],
             "stock_movements": [
                 {
                     "id": m.id,
@@ -235,6 +329,8 @@ def _collect_backup_snapshot(db: Session) -> dict:
                     "item_sku": item_skus.get(m.item_id, ""),
                     "user_id": m.user_id,
                     "username": usernames.get(m.user_id, ""),
+                    "sale_id": m.sale_id,
+                    "sale_invoice_no": sale_invoices.get(m.sale_id) if m.sale_id else None,
                     "movement_type": m.movement_type,
                     "quantity_change": m.quantity_change,
                     "note": m.note,
@@ -357,14 +453,113 @@ def download_full_backup_csv_zip(
             ),
         )
         zf.writestr(
+            "customers.csv",
+            _rows_to_csv_bytes(
+                ["id", "name", "phone", "address", "note", "created_at"],
+                [
+                    [
+                        c["id"],
+                        c["name"],
+                        c["phone"] or "",
+                        c["address"] or "",
+                        c["note"] or "",
+                        c["created_at"] or "",
+                    ]
+                    for c in data["customers"]
+                ],
+            ),
+        )
+        zf.writestr(
+            "sales.csv",
+            _rows_to_csv_bytes(
+                [
+                    "id",
+                    "invoice_no",
+                    "customer_name",
+                    "username",
+                    "subtotal",
+                    "has_discount",
+                    "discount_type",
+                    "discount_value",
+                    "discount_amount",
+                    "total_amount",
+                    "payment_method",
+                    "payment_status",
+                    "paid_at",
+                    "payment_reference",
+                    "note",
+                    "created_at",
+                ],
+                [
+                    [
+                        s["id"],
+                        s["invoice_no"],
+                        s["customer_name"],
+                        s["username"],
+                        s["subtotal"],
+                        s["has_discount"],
+                        s["discount_type"],
+                        s["discount_value"],
+                        s["discount_amount"],
+                        s["total_amount"],
+                        s["payment_method"],
+                        s["payment_status"],
+                        s["paid_at"] or "",
+                        s["payment_reference"] or "",
+                        s["note"] or "",
+                        s["created_at"] or "",
+                    ]
+                    for s in data["sales"]
+                ],
+            ),
+        )
+        zf.writestr(
+            "sale_items.csv",
+            _rows_to_csv_bytes(
+                [
+                    "id",
+                    "sale_id",
+                    "invoice_no",
+                    "item_sku",
+                    "quantity",
+                    "unit_price",
+                    "item_discount",
+                    "line_total",
+                ],
+                [
+                    [
+                        si["id"],
+                        si["sale_id"],
+                        si["invoice_no"],
+                        si["item_sku"],
+                        si["quantity"],
+                        si["unit_price"],
+                        si["item_discount"],
+                        si["line_total"],
+                    ]
+                    for si in data["sale_items"]
+                ],
+            ),
+        )
+        zf.writestr(
             "stock_movements.csv",
             _rows_to_csv_bytes(
-                ["id", "item_sku", "username", "movement_type", "quantity_change", "note", "created_at"],
+                [
+                    "id",
+                    "item_sku",
+                    "username",
+                    "sale_invoice_no",
+                    "movement_type",
+                    "quantity_change",
+                    "note",
+                    "created_at",
+                ],
                 [
                     [
                         m["id"],
                         m["item_sku"],
                         m["username"],
+                        m.get("sale_invoice_no") or "",
                         m["movement_type"],
                         m["quantity_change"],
                         m["note"] or "",
@@ -444,10 +639,16 @@ async def restore_from_json_backup(
     categories_in = data.get("categories", [])
     suppliers_in = data.get("suppliers", [])
     items_in = data.get("items", [])
+    customers_in = data.get("customers", [])
+    sales_in = data.get("sales", [])
+    sale_items_in = data.get("sale_items", [])
     movements_in = data.get("stock_movements", [])
 
-    # Replace inventory tables cleanly in one atomic transaction while preserving users
+    # Replace inventory & sales tables cleanly in one atomic transaction while preserving users
     db.execute(delete(StockMovement))
+    db.execute(delete(SaleItem))
+    db.execute(delete(Sale))
+    db.execute(delete(Customer))
     db.execute(delete(Item))
     db.execute(delete(Category))
     db.execute(delete(Supplier))
@@ -534,6 +735,93 @@ async def restore_from_json_backup(
     users_by_username = {
         u.username.lower(): u for u in db.execute(select(User)).scalars().all()
     }
+
+    customer_by_old_id: dict[int, Customer] = {}
+    restored_customers = 0
+    for c in customers_in:
+        name = str(c.get("name", "")).strip()
+        if not name:
+            continue
+        cust_obj = Customer(
+            name=name,
+            phone=c.get("phone"),
+            address=c.get("address"),
+            note=c.get("note"),
+            created_at=_parse_iso_dt(c.get("created_at")),
+        )
+        db.add(cust_obj)
+        db.flush()
+        restored_customers += 1
+        if c.get("id") is not None:
+            customer_by_old_id[int(c["id"])] = cust_obj
+
+    sale_by_old_id: dict[int, Sale] = {}
+    sale_by_invoice: dict[str, Sale] = {}
+    restored_sales = 0
+    for s in sales_in:
+        invoice_no = str(s.get("invoice_no", "")).strip()
+        if not invoice_no:
+            continue
+        cust_obj = (
+            customer_by_old_id.get(int(s["customer_id"]))
+            if s.get("customer_id") is not None
+            else None
+        )
+        user_obj = users_by_username.get(str(s.get("username", "")).strip().lower()) or admin
+        disc_type = s.get("discount_type", "none")
+        if disc_type not in ("none", "percent", "fixed"):
+            disc_type = "none"
+        pay_status = s.get("payment_status", "paid")
+        if pay_status not in ("paid", "unpaid", "partial"):
+            pay_status = "paid"
+        paid_at_raw = s.get("paid_at")
+        sale_obj = Sale(
+            invoice_no=invoice_no,
+            customer_id=cust_obj.id if cust_obj else None,
+            user_id=user_obj.id,
+            subtotal=Decimal(str(s.get("subtotal", "0.00"))).quantize(Decimal("0.01")),
+            has_discount=bool(s.get("has_discount", False)),
+            discount_type=disc_type,
+            discount_value=Decimal(str(s.get("discount_value", "0.00"))).quantize(Decimal("0.01")),
+            discount_amount=Decimal(str(s.get("discount_amount", "0.00"))).quantize(Decimal("0.01")),
+            total_amount=Decimal(str(s.get("total_amount", "0.00"))).quantize(Decimal("0.01")),
+            payment_method=str(s.get("payment_method", "Cash")).strip() or "Cash",
+            payment_status=pay_status,
+            paid_at=_parse_iso_dt(paid_at_raw) if paid_at_raw else None,
+            payment_reference=s.get("payment_reference"),
+            note=s.get("note"),
+            created_at=_parse_iso_dt(s.get("created_at")),
+        )
+        db.add(sale_obj)
+        db.flush()
+        restored_sales += 1
+        sale_by_invoice[invoice_no] = sale_obj
+        if s.get("id") is not None:
+            sale_by_old_id[int(s["id"])] = sale_obj
+
+    restored_sale_items = 0
+    for si in sale_items_in:
+        sale_obj = (
+            sale_by_old_id.get(int(si["sale_id"])) if si.get("sale_id") is not None else None
+        ) or sale_by_invoice.get(str(si.get("invoice_no", "")).strip())
+        item_obj = (
+            item_by_old_id.get(int(si["item_id"])) if si.get("item_id") is not None else None
+        ) or item_by_sku.get(str(si.get("item_sku", "")).strip().upper())
+        if not sale_obj or not item_obj:
+            continue
+        qty = max(1, int(si.get("quantity", 1)))
+        db.add(
+            SaleItem(
+                sale_id=sale_obj.id,
+                item_id=item_obj.id,
+                quantity=qty,
+                unit_price=Decimal(str(si.get("unit_price", "0.00"))).quantize(Decimal("0.01")),
+                item_discount=Decimal(str(si.get("item_discount", "0.00"))).quantize(Decimal("0.01")),
+                line_total=Decimal(str(si.get("line_total", "0.00"))).quantize(Decimal("0.01")),
+            )
+        )
+        restored_sale_items += 1
+
     restored_movements = 0
     for m in movements_in:
         item_obj = item_by_old_id.get(m.get("item_id")) or item_by_sku.get(
@@ -545,10 +833,18 @@ async def restore_from_json_backup(
         if mtype not in ("stock_in", "stock_out", "adjustment"):
             continue
         user_obj = users_by_username.get(str(m.get("username", "")).strip().lower()) or admin
+        linked_sale = (
+            sale_by_old_id.get(int(m["sale_id"])) if m.get("sale_id") is not None else None
+        ) or (
+            sale_by_invoice.get(str(m.get("sale_invoice_no", "")).strip())
+            if m.get("sale_invoice_no")
+            else None
+        )
         db.add(
             StockMovement(
                 item_id=item_obj.id,
                 user_id=user_obj.id,
+                sale_id=linked_sale.id if linked_sale else None,
                 movement_type=mtype,
                 quantity_change=int(m.get("quantity_change", 0)),
                 note=m.get("note"),
@@ -560,9 +856,12 @@ async def restore_from_json_backup(
     db.commit()
 
     return BackupRestoreOut(
-        message="Inventory backup restored successfully.",
+        message="Inventory and sales backup restored successfully.",
         restored_categories=len(cat_by_name),
         restored_suppliers=len(sup_by_name),
         restored_items=len(item_by_sku),
         restored_movements=restored_movements,
+        restored_customers=restored_customers,
+        restored_sales=restored_sales,
+        restored_sale_items=restored_sale_items,
     )
