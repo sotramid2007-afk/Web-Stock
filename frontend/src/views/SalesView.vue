@@ -50,7 +50,10 @@
             Total Paid Revenue
           </p>
           <p class="mt-2 text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400">
-            {{ formatCurrency(summary.total_paid_revenue) }}
+            {{ formatPrimaryCurrency(summary.total_paid_revenue) }}
+          </p>
+          <p v-if="formatSecondaryCurrency(summary.total_paid_revenue)" class="text-xs font-mono font-semibold text-emerald-600/80 dark:text-emerald-400/80">
+            {{ formatSecondaryCurrency(summary.total_paid_revenue) }}
           </p>
           <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
             {{ formatNumber(summary.paid_sales_count) }} paid of {{ formatNumber(summary.total_sales_count) }} order(s)
@@ -65,7 +68,10 @@
             class="mt-2 text-2xl font-bold font-mono"
             :class="summary.total_unpaid_amount > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white'"
           >
-            {{ formatCurrency(summary.total_unpaid_amount) }}
+            {{ formatPrimaryCurrency(summary.total_unpaid_amount) }}
+          </p>
+          <p v-if="formatSecondaryCurrency(summary.total_unpaid_amount)" class="text-xs font-mono font-semibold text-slate-500 dark:text-slate-400">
+            {{ formatSecondaryCurrency(summary.total_unpaid_amount) }}
           </p>
           <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
             {{ formatNumber(summary.unpaid_sales_count) }} unpaid · {{ formatNumber(summary.partial_sales_count) }} partial
@@ -77,7 +83,10 @@
             Total Discounts Given
           </p>
           <p class="mt-2 text-2xl font-bold font-mono text-amber-600 dark:text-amber-400">
-            {{ formatCurrency(summary.total_discounts_given) }}
+            {{ formatPrimaryCurrency(summary.total_discounts_given) }}
+          </p>
+          <p v-if="formatSecondaryCurrency(summary.total_discounts_given)" class="text-xs font-mono font-semibold text-amber-600/80 dark:text-amber-400/80">
+            {{ formatSecondaryCurrency(summary.total_discounts_given) }}
           </p>
           <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
             Across {{ formatNumber(summary.discounted_sales_count) }} discounted sale(s)
@@ -89,10 +98,13 @@
             Total Billed Sales
           </p>
           <p class="mt-2 text-2xl font-bold font-mono text-indigo-600 dark:text-indigo-400">
-            {{ formatCurrency(summary.total_revenue) }}
+            {{ formatPrimaryCurrency(summary.total_revenue) }}
+          </p>
+          <p v-if="formatSecondaryCurrency(summary.total_revenue)" class="text-xs font-mono font-semibold text-indigo-600/80 dark:text-indigo-400/80">
+            {{ formatSecondaryCurrency(summary.total_revenue) }}
           </p>
           <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Matching active filters
+            Delivery fees: <span class="font-mono font-semibold">{{ formatPrimaryCurrency(summary.total_delivery_fees || 0) }}</span>
           </p>
         </div>
       </div>
@@ -112,7 +124,7 @@
             type="button"
             class="rounded-xl border p-2.5 text-left transition hover:border-indigo-300 dark:hover:border-indigo-700"
             :class="
-              filters.payment_method === row.payment_method
+              isMethodFilterActive(row.payment_method)
                 ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-500/15 ring-1 ring-indigo-500'
                 : 'border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50'
             "
@@ -123,10 +135,13 @@
               <span class="text-[11px] font-mono text-slate-500">{{ row.sales_count }}x</span>
             </div>
             <p class="mt-2 text-sm font-bold font-mono text-slate-900 dark:text-white">
-              {{ formatCurrency(row.total_amount) }}
+              {{ formatPrimaryCurrency(row.total_amount) }}
+            </p>
+            <p v-if="formatSecondaryCurrency(row.total_amount)" class="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+              {{ formatSecondaryCurrency(row.total_amount) }}
             </p>
             <p class="text-[10px] text-slate-500 dark:text-slate-400">
-              Paid: {{ formatCurrency(row.paid_amount) }}
+              Paid: {{ formatPrimaryCurrency(row.paid_amount) }}
             </p>
           </button>
         </div>
@@ -195,11 +210,31 @@
 
       <div class="flex flex-wrap items-end justify-between gap-3 pt-1">
         <div class="flex flex-wrap items-end gap-3">
+          <div class="w-44">
+            <label class="form-label">Delivery By</label>
+            <select v-model="filters.delivery_by" class="input-field text-xs">
+              <option value="">All Delivery</option>
+              <option v-for="preset in deliveryPresets" :key="preset" :value="preset">
+                {{ preset }}
+              </option>
+            </select>
+          </div>
           <div class="w-40">
+            <label class="form-label">Delivery Status</label>
+            <select v-model="filters.delivery_status" class="input-field text-xs">
+              <option value="">All Delivery Statuses</option>
+              <option value="picked_up">Picked Up</option>
+              <option value="pending">Pending</option>
+              <option value="shipped">Shipped</option>
+              <option value="delivered">Delivered</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+          </div>
+          <div class="w-36">
             <label class="form-label">Sold From</label>
             <input v-model="filters.date_from" type="date" class="input-field text-xs" />
           </div>
-          <div class="w-40">
+          <div class="w-36">
             <label class="form-label">Sold To</label>
             <input v-model="filters.date_to" type="date" class="input-field text-xs" />
           </div>
@@ -246,8 +281,10 @@
               <th class="px-4 py-3 text-left font-semibold">Customer</th>
               <th class="px-4 py-3 text-left font-semibold">Product(s) &amp; Qty</th>
               <th class="px-4 py-3 text-left font-semibold">Discount</th>
-              <th class="px-4 py-3 text-right font-semibold">Total Paid</th>
+              <th class="px-4 py-3 text-right font-semibold">Grand Total</th>
               <th class="px-4 py-3 text-left font-semibold">Payment Method</th>
+              <th class="px-4 py-3 text-left font-semibold">Delivery By</th>
+              <th class="px-4 py-3 text-left font-semibold">Delivery Status</th>
               <th class="px-4 py-3 text-left font-semibold">Paid At</th>
               <th class="px-4 py-3 text-right font-semibold">Actions</th>
             </tr>
@@ -314,7 +351,7 @@
                   v-if="sale.has_discount"
                   class="inline-flex items-center gap-1 rounded-full bg-amber-50 dark:bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:text-amber-300 ring-1 ring-inset ring-amber-600/25"
                 >
-                  Yes: -{{ formatCurrency(sale.discount_amount) }}
+                  Yes: -{{ formatPrimaryCurrency(sale.discount_amount) }}
                   <span v-if="sale.discount_type === 'percent'" class="opacity-80">
                     ({{ sale.discount_value }}%)
                   </span>
@@ -327,13 +364,16 @@
                 </span>
               </td>
 
-              <!-- Total Paid -->
+              <!-- Grand Total -->
               <td class="px-4 py-3.5 text-right whitespace-nowrap font-mono">
                 <p class="font-bold text-slate-900 dark:text-white">
-                  {{ formatCurrency(sale.total_amount) }}
+                  {{ formatPrimaryCurrency(sale.total_amount) }}
                 </p>
-                <p v-if="sale.has_discount" class="text-[11px] text-slate-400 line-through">
-                  {{ formatCurrency(sale.subtotal) }}
+                <p v-if="formatSecondaryCurrency(sale.total_amount)" class="text-[11px] text-slate-500 dark:text-slate-400">
+                  {{ formatSecondaryCurrency(sale.total_amount) }}
+                </p>
+                <p v-if="sale.has_discount" class="text-[10px] text-slate-400 line-through">
+                  {{ formatPrimaryCurrency(sale.subtotal) }}
                 </p>
               </td>
 
@@ -343,6 +383,39 @@
                   <PaymentMethodBadge :method="sale.payment_method" />
                   <StatusBadge :status="sale.payment_status" />
                 </div>
+              </td>
+
+              <!-- Delivery By -->
+              <td class="px-4 py-3.5 whitespace-nowrap text-xs">
+                <p class="font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                  <Truck class="h-3.5 w-3.5 text-sky-500 shrink-0" />
+                  {{ sale.delivery_by || 'Self Pickup' }}
+                </p>
+                <p v-if="sale.delivery_tracking_no" class="text-[11px] font-mono text-indigo-600 dark:text-indigo-400 mt-0.5">
+                  #{{ sale.delivery_tracking_no }}
+                </p>
+                <p v-else-if="sale.delivery_contact" class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate max-w-[160px]" :title="sale.delivery_contact">
+                  {{ sale.delivery_contact }}
+                </p>
+                <p v-if="sale.delivery_by !== 'Self Pickup'" class="text-[10px] mt-0.5">
+                  <span
+                    v-if="sale.delivery_fee_paid_by === 'shop_free'"
+                    class="rounded bg-emerald-50 dark:bg-emerald-500/15 px-1.5 py-0.5 font-semibold text-emerald-700 dark:text-emerald-300"
+                  >
+                    Free Delivery
+                  </span>
+                  <span v-else-if="Number(sale.delivery_fee) > 0" class="font-mono text-slate-500">
+                    Fee: {{ formatPrimaryCurrency(sale.delivery_fee) }}
+                  </span>
+                </p>
+              </td>
+
+              <!-- Delivery Status -->
+              <td class="px-4 py-3.5 whitespace-nowrap text-xs">
+                <StatusBadge :status="sale.delivery_status || 'picked_up'" />
+                <p v-if="sale.delivered_at" class="text-[10px] text-slate-400 mt-1">
+                  {{ formatDateTime(sale.delivered_at) }}
+                </p>
               </td>
 
               <!-- Paid At Timestamp -->
@@ -363,6 +436,16 @@
               <!-- Actions -->
               <td class="px-4 py-3.5 text-right whitespace-nowrap">
                 <div class="inline-flex items-center gap-1.5">
+                  <button
+                    v-if="sale.delivery_status === 'pending' || sale.delivery_status === 'shipped'"
+                    type="button"
+                    class="inline-flex items-center gap-1 rounded-lg bg-sky-50 dark:bg-sky-500/15 px-2.5 py-1.5 text-xs font-semibold text-sky-700 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-500/25 transition"
+                    title="Update tracking number or mark delivered"
+                    @click="openUpdateDelivery(sale)"
+                  >
+                    <Truck class="h-3.5 w-3.5" />
+                    Update Delivery
+                  </button>
                   <button
                     v-if="sale.payment_status !== 'paid'"
                     type="button"
@@ -444,10 +527,12 @@
     <!-- Modals -->
     <RecordSaleModal v-model="showRecordModal" @saved="onSaleSaved" />
     <MarkPaidModal v-model="showMarkPaidModal" :sale="selectedSale" @paid="onSaleUpdated" />
+    <UpdateDeliveryModal v-model="showDeliveryModal" :sale="selectedSale" @updated="onSaleUpdated" />
     <SaleDetailModal
       v-model="showDetailModal"
       :sale="selectedSale"
       @mark-paid="handleDetailMarkPaid"
+      @update-delivery="handleDetailUpdateDelivery"
     />
   </div>
 </template>
@@ -455,10 +540,16 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { CheckCircle2, Download, Eye, FileDown, Loader2, Plus, Search } from 'lucide-vue-next'
+import { CheckCircle2, Download, Eye, FileDown, Loader2, Plus, Search, Truck } from 'lucide-vue-next'
 import api, { downloadCsv } from '@/services/api'
 import { useToastStore } from '@/stores/toast'
-import { extractErrorMessage, formatCurrency, formatDateTime, formatNumber } from '@/utils/formatters'
+import {
+  extractErrorMessage,
+  formatDateTime,
+  formatNumber,
+  formatPrimaryCurrency,
+  formatSecondaryCurrency,
+} from '@/utils/formatters'
 import { generateSaleInvoicePdf, generateSalesReportPdf } from '@/utils/pdfExport'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
@@ -467,6 +558,7 @@ import StatusBadge from '@/components/common/StatusBadge.vue'
 import MarkPaidModal from '@/components/modals/MarkPaidModal.vue'
 import RecordSaleModal from '@/components/modals/RecordSaleModal.vue'
 import SaleDetailModal from '@/components/modals/SaleDetailModal.vue'
+import UpdateDeliveryModal from '@/components/modals/UpdateDeliveryModal.vue'
 
 const route = useRoute()
 const toast = useToastStore()
@@ -484,8 +576,21 @@ const exportingCsv = ref(false)
 
 const showRecordModal = ref(false)
 const showMarkPaidModal = ref(false)
+const showDeliveryModal = ref(false)
 const showDetailModal = ref(false)
 const selectedSale = ref(null)
+
+const deliveryPresets = [
+  'Self Pickup',
+  'In-House Driver',
+  'Virak Buntham (VET)',
+  'J&T Express',
+  'GrabExpress',
+  'Nham24',
+  'CE Express',
+  'Larryta',
+  'Other',
+]
 
 const filters = reactive({
   search: '',
@@ -493,6 +598,8 @@ const filters = reactive({
   payment_method: '',
   has_discount: '',
   payment_status: '',
+  delivery_by: '',
+  delivery_status: '',
   date_from: '',
   date_to: '',
 })
@@ -504,6 +611,8 @@ const hasActiveFilters = computed(() =>
       filters.payment_method ||
       filters.has_discount !== '' ||
       filters.payment_status ||
+      filters.delivery_by ||
+      filters.delivery_status ||
       filters.date_from ||
       filters.date_to
   )
@@ -529,6 +638,8 @@ function buildQueryParams(includePagination = true) {
   if (filters.has_discount === 'true') params.has_discount = true
   if (filters.has_discount === 'false') params.has_discount = false
   if (filters.payment_status) params.payment_status = filters.payment_status
+  if (filters.delivery_by) params.delivery_by = filters.delivery_by
+  if (filters.delivery_status) params.delivery_status = filters.delivery_status
   if (filters.date_from) params.date_from = filters.date_from
   if (filters.date_to) params.date_to = filters.date_to
   return params
@@ -570,28 +681,51 @@ watch(
   }
 )
 
+const initialized = ref(false)
+
 watch(
   () => [
     filters.customer_id,
     filters.payment_method,
     filters.has_discount,
     filters.payment_status,
+    filters.delivery_by,
+    filters.delivery_status,
     filters.date_from,
     filters.date_to,
     pageSize.value,
   ],
   () => {
+    if (!initialized.value) return
     page.value = 1
     fetchSales()
   }
 )
 
+watch(
+  () => route.query,
+  (q) => {
+    if (!initialized.value) return
+    if (typeof q.customer_id === 'string') filters.customer_id = q.customer_id
+    if (typeof q.payment_method === 'string') filters.payment_method = q.payment_method
+    if (q.new === '1') showRecordModal.value = true
+  }
+)
+
+const standardPaymentMethods = ['ABA', 'Wing', 'ACLEDA', 'KHQR', 'Cash', 'Other']
+
+function isMethodFilterActive(method) {
+  if (!filters.payment_method) return false
+  if (filters.payment_method === method) return true
+  return !standardPaymentMethods.includes(method) && filters.payment_method === 'Other'
+}
+
 function toggleMethodFilter(method) {
-  if (filters.payment_method === method) {
+  const targetValue = standardPaymentMethods.includes(method) ? method : 'Other'
+  if (filters.payment_method === targetValue) {
     filters.payment_method = ''
   } else {
-    const standard = ['ABA', 'Wing', 'ACLEDA', 'KHQR', 'Cash', 'Other']
-    filters.payment_method = standard.includes(method) ? method : 'Other'
+    filters.payment_method = targetValue
   }
 }
 
@@ -606,6 +740,8 @@ function resetFilters() {
   filters.payment_method = ''
   filters.has_discount = ''
   filters.payment_status = ''
+  filters.delivery_by = ''
+  filters.delivery_status = ''
   filters.date_from = ''
   filters.date_to = ''
   page.value = 1
@@ -617,6 +753,11 @@ function openMarkPaid(sale) {
   showMarkPaidModal.value = true
 }
 
+function openUpdateDelivery(sale) {
+  selectedSale.value = sale
+  showDeliveryModal.value = true
+}
+
 function openDetail(sale) {
   selectedSale.value = sale
   showDetailModal.value = true
@@ -625,6 +766,11 @@ function openDetail(sale) {
 function handleDetailMarkPaid(sale) {
   showDetailModal.value = false
   openMarkPaid(sale)
+}
+
+function handleDetailUpdateDelivery(sale) {
+  showDetailModal.value = false
+  openUpdateDelivery(sale)
 }
 
 function downloadInvoicePdf(sale) {
@@ -690,6 +836,7 @@ onMounted(async () => {
   if (route.query.new === '1') {
     showRecordModal.value = true
   }
+  initialized.value = true
   await Promise.all([fetchCustomers(), fetchSales()])
 })
 </script>

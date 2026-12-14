@@ -103,7 +103,15 @@
           </div>
           <div class="rounded-lg bg-slate-50 dark:bg-slate-800/70 py-2 px-1">
             <p class="text-[11px] text-slate-500">Cost Val.</p>
-            <p class="font-mono text-xs font-bold text-emerald-600 dark:text-emerald-400 truncate">{{ formatCurrency(cat.total_value) }}</p>
+            <p class="font-mono text-xs font-bold text-emerald-600 dark:text-emerald-400 truncate">
+              {{ formatPrimaryCurrency(cat.total_value) }}
+            </p>
+            <p
+              v-if="formatSecondaryCurrency(cat.total_value)"
+              class="font-mono text-[10px] text-emerald-600/75 dark:text-emerald-400/75 truncate"
+            >
+              {{ formatSecondaryCurrency(cat.total_value) }}
+            </p>
           </div>
         </div>
       </div>
@@ -169,7 +177,12 @@ import api from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import { useInventoryStore } from '@/stores/inventory'
 import { useToastStore } from '@/stores/toast'
-import { extractErrorMessage, formatCurrency, formatNumber } from '@/utils/formatters'
+import {
+  extractErrorMessage,
+  formatNumber,
+  formatPrimaryCurrency,
+  formatSecondaryCurrency,
+} from '@/utils/formatters'
 import ConfirmModal from '@/components/common/ConfirmModal.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'

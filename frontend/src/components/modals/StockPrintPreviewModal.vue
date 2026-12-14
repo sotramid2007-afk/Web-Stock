@@ -133,9 +133,9 @@
               <td class="px-3 py-2 text-slate-600 whitespace-nowrap">{{ item.category_name }}</td>
               <td class="px-2.5 py-2 text-center text-slate-600">{{ item.unit }}</td>
               <td class="px-3 py-2 text-right font-mono font-bold text-slate-900">{{ formatNumber(item.quantity) }}</td>
-              <td class="px-3 py-2 text-right font-mono text-slate-700">{{ formatCurrency(item.cost_price) }}</td>
-              <td class="px-3 py-2 text-right font-mono text-slate-700">{{ formatCurrency(item.selling_price) }}</td>
-              <td class="px-3 py-2 text-right font-mono font-semibold text-slate-900">{{ formatCurrency(item.inventory_value) }}</td>
+              <td class="px-3 py-2 text-right font-mono text-slate-700 whitespace-nowrap">{{ formatPrimaryCurrency(item.cost_price) }}</td>
+              <td class="px-3 py-2 text-right font-mono text-slate-700 whitespace-nowrap">{{ formatPrimaryCurrency(item.selling_price) }}</td>
+              <td class="px-3 py-2 text-right font-mono font-semibold text-slate-900 whitespace-nowrap">{{ formatPrimaryCurrency(item.inventory_value) }}</td>
               <td class="px-3 py-2 text-center whitespace-nowrap">
                 <span
                   class="inline-block rounded-full px-2 py-0.5 text-[10px] font-bold"
@@ -170,16 +170,25 @@
         </div>
         <div>
           <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Total Valuation (Cost)</p>
-          <p class="text-base font-bold font-mono text-indigo-700">{{ formatCurrency(reportData.summary.total_cost_value) }}</p>
+          <p class="text-base font-bold font-mono text-indigo-700">{{ formatPrimaryCurrency(reportData.summary.total_cost_value) }}</p>
+          <p v-if="formatSecondaryCurrency(reportData.summary.total_cost_value)" class="text-[11px] font-mono text-indigo-600/80">
+            {{ formatSecondaryCurrency(reportData.summary.total_cost_value) }}
+          </p>
         </div>
         <div>
           <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Total Retail Value</p>
-          <p class="text-base font-bold font-mono text-emerald-700">{{ formatCurrency(reportData.summary.total_retail_value) }}</p>
+          <p class="text-base font-bold font-mono text-emerald-700">{{ formatPrimaryCurrency(reportData.summary.total_retail_value) }}</p>
+          <p v-if="formatSecondaryCurrency(reportData.summary.total_retail_value)" class="text-[11px] font-mono text-emerald-600/80">
+            {{ formatSecondaryCurrency(reportData.summary.total_retail_value) }}
+          </p>
         </div>
       </div>
 
       <div class="px-6 py-2 bg-white border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500">
-        <span>DouDi · Confidential Stock Sheet</span>
+        <span>
+          DouDi · Confidential Stock Sheet
+          <template v-if="currencyState.mode !== 'usd'"> · Rate: $1 = {{ formatKhr(1) }}</template>
+        </span>
         <span>Multi-page PDF includes repeating headers & Page X of Y footer</span>
       </div>
     </div>
@@ -255,9 +264,9 @@
             <td style="padding:5px 6px; border:1px solid #cbd5e1;">{{ item.category_name }}</td>
             <td style="padding:5px 5px; border:1px solid #cbd5e1; text-align:center;">{{ item.unit }}</td>
             <td style="padding:5px 6px; border:1px solid #cbd5e1; text-align:right; font-family:monospace; font-weight:700;">{{ formatNumber(item.quantity) }}</td>
-            <td style="padding:5px 6px; border:1px solid #cbd5e1; text-align:right; font-family:monospace;">{{ formatCurrency(item.cost_price) }}</td>
-            <td style="padding:5px 6px; border:1px solid #cbd5e1; text-align:right; font-family:monospace;">{{ formatCurrency(item.selling_price) }}</td>
-            <td style="padding:5px 6px; border:1px solid #cbd5e1; text-align:right; font-family:monospace; font-weight:700;">{{ formatCurrency(item.inventory_value) }}</td>
+            <td style="padding:5px 6px; border:1px solid #cbd5e1; text-align:right; font-family:monospace;">{{ formatPrimaryCurrency(item.cost_price) }}</td>
+            <td style="padding:5px 6px; border:1px solid #cbd5e1; text-align:right; font-family:monospace;">{{ formatPrimaryCurrency(item.selling_price) }}</td>
+            <td style="padding:5px 6px; border:1px solid #cbd5e1; text-align:right; font-family:monospace; font-weight:700;">{{ formatPrimaryCurrency(item.inventory_value) }}</td>
             <td style="padding:5px 6px; border:1px solid #cbd5e1; text-align:center; font-weight:700;">{{ statusLabel(item.stock_status) }}</td>
           </tr>
         </tbody>
@@ -278,11 +287,17 @@
         </div>
         <div>
           <div style="font-size:9px; color:#475569; font-weight:700;">INVENTORY VALUATION (COST)</div>
-          <div style="font-size:14px; font-weight:700; font-family:monospace; color:#4338ca;">{{ formatCurrency(reportData.summary.total_cost_value) }}</div>
+          <div style="font-size:14px; font-weight:700; font-family:monospace; color:#4338ca;">{{ formatPrimaryCurrency(reportData.summary.total_cost_value) }}</div>
+          <div v-if="formatSecondaryCurrency(reportData.summary.total_cost_value)" style="font-size:10px; font-family:monospace; color:#4338ca;">
+            {{ formatSecondaryCurrency(reportData.summary.total_cost_value) }}
+          </div>
         </div>
         <div>
           <div style="font-size:9px; color:#475569; font-weight:700;">TOTAL RETAIL VALUATION</div>
-          <div style="font-size:14px; font-weight:700; font-family:monospace; color:#047857;">{{ formatCurrency(reportData.summary.total_retail_value) }}</div>
+          <div style="font-size:14px; font-weight:700; font-family:monospace; color:#047857;">{{ formatPrimaryCurrency(reportData.summary.total_retail_value) }}</div>
+          <div v-if="formatSecondaryCurrency(reportData.summary.total_retail_value)" style="font-size:10px; font-family:monospace; color:#047857;">
+            {{ formatSecondaryCurrency(reportData.summary.total_retail_value) }}
+          </div>
         </div>
       </div>
     </div>
@@ -293,8 +308,16 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { FileDown, Loader2, Printer } from 'lucide-vue-next'
 import api from '@/services/api'
+import { currencyState } from '@/stores/currency'
 import { useToastStore } from '@/stores/toast'
-import { extractErrorMessage, formatCurrency, formatDateTime, formatNumber } from '@/utils/formatters'
+import {
+  extractErrorMessage,
+  formatDateTime,
+  formatKhr,
+  formatNumber,
+  formatPrimaryCurrency,
+  formatSecondaryCurrency,
+} from '@/utils/formatters'
 import { generateStockReportPdf } from '@/utils/pdfExport'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'

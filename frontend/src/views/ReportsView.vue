@@ -101,21 +101,30 @@
           <div class="card p-4">
             <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Cost Value</p>
             <p class="mt-2 text-2xl font-bold font-mono text-slate-900 dark:text-white">
-              {{ formatCurrency(valuation.total_cost_value) }}
+              {{ formatPrimaryCurrency(valuation.total_cost_value) }}
+            </p>
+            <p v-if="formatSecondaryCurrency(valuation.total_cost_value)" class="text-xs font-mono text-slate-500">
+              {{ formatSecondaryCurrency(valuation.total_cost_value) }}
             </p>
             <p class="text-xs text-slate-500 mt-1">{{ valuation.total_skus }} SKUs · {{ formatNumber(valuation.total_units) }} units</p>
           </div>
           <div class="card p-4">
             <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Retail Value</p>
             <p class="mt-2 text-2xl font-bold font-mono text-indigo-600 dark:text-indigo-400">
-              {{ formatCurrency(valuation.total_retail_value) }}
+              {{ formatPrimaryCurrency(valuation.total_retail_value) }}
+            </p>
+            <p v-if="formatSecondaryCurrency(valuation.total_retail_value)" class="text-xs font-mono text-indigo-500/80">
+              {{ formatSecondaryCurrency(valuation.total_retail_value) }}
             </p>
             <p class="text-xs text-slate-500 mt-1">At current selling prices</p>
           </div>
           <div class="card p-4">
             <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Potential Gross Profit</p>
             <p class="mt-2 text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400">
-              {{ formatCurrency(valuation.total_potential_profit) }}
+              {{ formatPrimaryCurrency(valuation.total_potential_profit) }}
+            </p>
+            <p v-if="formatSecondaryCurrency(valuation.total_potential_profit)" class="text-xs font-mono text-emerald-600/80">
+              {{ formatSecondaryCurrency(valuation.total_potential_profit) }}
             </p>
             <p class="text-xs text-slate-500 mt-1">Retail minus cost basis</p>
           </div>
@@ -151,9 +160,14 @@
                   <td class="px-5 py-3 font-sans font-semibold text-slate-900 dark:text-white">{{ row.category_name }}</td>
                   <td class="px-4 py-3 text-right">{{ row.sku_count }}</td>
                   <td class="px-4 py-3 text-right">{{ formatNumber(row.total_units) }}</td>
-                  <td class="px-4 py-3 text-right">{{ formatCurrency(row.cost_value) }}</td>
-                  <td class="px-4 py-3 text-right">{{ formatCurrency(row.retail_value) }}</td>
-                  <td class="px-4 py-3 text-right text-emerald-600 dark:text-emerald-400 font-semibold">{{ formatCurrency(row.potential_profit) }}</td>
+                  <td class="px-4 py-3 text-right whitespace-nowrap">{{ formatPrimaryCurrency(row.cost_value) }}</td>
+                  <td class="px-4 py-3 text-right whitespace-nowrap">{{ formatPrimaryCurrency(row.retail_value) }}</td>
+                  <td class="px-4 py-3 text-right whitespace-nowrap text-emerald-600 dark:text-emerald-400 font-semibold">
+                    <p>{{ formatPrimaryCurrency(row.potential_profit) }}</p>
+                    <p v-if="formatSecondaryCurrency(row.potential_profit)" class="text-[10px] font-normal text-emerald-600/75 dark:text-emerald-400/75">
+                      {{ formatSecondaryCurrency(row.potential_profit) }}
+                    </p>
+                  </td>
                   <td class="px-5 py-3 text-right">{{ row.margin_percent.toFixed(1) }}%</td>
                 </tr>
               </tbody>
@@ -191,9 +205,14 @@
                   </td>
                   <td class="px-4 py-3 text-slate-600 dark:text-slate-300">{{ item.category_name }}</td>
                   <td class="px-4 py-3 text-right font-mono">{{ item.quantity }} {{ item.unit }}</td>
-                  <td class="px-4 py-3 text-right font-mono">{{ formatCurrency(item.cost_price) }}</td>
-                  <td class="px-4 py-3 text-right font-mono font-semibold">{{ formatCurrency(item.inventory_value) }}</td>
-                  <td class="px-5 py-3 text-right font-mono text-indigo-600 dark:text-indigo-400 font-semibold">{{ formatCurrency(item.retail_value) }}</td>
+                  <td class="px-4 py-3 text-right font-mono whitespace-nowrap">{{ formatPrimaryCurrency(item.cost_price) }}</td>
+                  <td class="px-4 py-3 text-right font-mono font-semibold whitespace-nowrap">{{ formatPrimaryCurrency(item.inventory_value) }}</td>
+                  <td class="px-5 py-3 text-right font-mono text-indigo-600 dark:text-indigo-400 font-semibold whitespace-nowrap">
+                    <p>{{ formatPrimaryCurrency(item.retail_value) }}</p>
+                    <p v-if="formatSecondaryCurrency(item.retail_value)" class="text-[10px] font-normal text-indigo-500/80 dark:text-indigo-400/80">
+                      {{ formatSecondaryCurrency(item.retail_value) }}
+                    </p>
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -376,6 +395,26 @@
             <option value="false">No Discount</option>
           </select>
         </div>
+        <div class="w-full sm:w-40">
+          <label class="form-label">Delivery By</label>
+          <select v-model="salesFilters.delivery_by" class="input-field text-xs">
+            <option value="">All Delivery</option>
+            <option v-for="preset in deliveryPresets" :key="preset" :value="preset">
+              {{ preset }}
+            </option>
+          </select>
+        </div>
+        <div class="w-full sm:w-36">
+          <label class="form-label">Delivery Status</label>
+          <select v-model="salesFilters.delivery_status" class="input-field text-xs">
+            <option value="">All Delivery</option>
+            <option value="picked_up">Picked Up</option>
+            <option value="pending">Pending</option>
+            <option value="shipped">Shipped</option>
+            <option value="delivered">Delivered</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+        </div>
         <div class="ml-auto flex flex-wrap items-center gap-2">
           <button type="button" class="btn-secondary text-xs" @click="resetSalesFilters">Reset</button>
           <button type="button" class="btn-secondary text-xs" :disabled="!salesReport" @click="exportSalesReportPdf">
@@ -396,32 +435,46 @@
           <div class="card p-4">
             <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Billed Sales</p>
             <p class="mt-2 text-2xl font-bold font-mono text-indigo-600 dark:text-indigo-400">
-              {{ formatCurrency(salesReport.summary.total_revenue) }}
+              {{ formatPrimaryCurrency(salesReport.summary.total_revenue) }}
+            </p>
+            <p v-if="formatSecondaryCurrency(salesReport.summary.total_revenue)" class="text-xs font-mono text-indigo-500/80">
+              {{ formatSecondaryCurrency(salesReport.summary.total_revenue) }}
             </p>
             <p class="text-xs text-slate-500 mt-1">{{ formatNumber(salesReport.summary.total_sales_count) }} orders</p>
           </div>
           <div class="card p-4">
             <p class="text-xs font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Paid Revenue</p>
             <p class="mt-2 text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400">
-              {{ formatCurrency(salesReport.summary.total_paid_revenue) }}
+              {{ formatPrimaryCurrency(salesReport.summary.total_paid_revenue) }}
+            </p>
+            <p v-if="formatSecondaryCurrency(salesReport.summary.total_paid_revenue)" class="text-xs font-mono text-emerald-600/80">
+              {{ formatSecondaryCurrency(salesReport.summary.total_paid_revenue) }}
             </p>
             <p class="text-xs text-slate-500 mt-1">{{ formatNumber(salesReport.summary.paid_sales_count) }} paid orders</p>
           </div>
           <div class="card p-4">
             <p class="text-xs font-semibold uppercase tracking-wider text-rose-600 dark:text-rose-400">Unpaid / Partial</p>
             <p class="mt-2 text-2xl font-bold font-mono text-rose-600 dark:text-rose-400">
-              {{ formatCurrency(salesReport.summary.total_unpaid_amount) }}
+              {{ formatPrimaryCurrency(salesReport.summary.total_unpaid_amount) }}
+            </p>
+            <p v-if="formatSecondaryCurrency(salesReport.summary.total_unpaid_amount)" class="text-xs font-mono text-rose-500/80">
+              {{ formatSecondaryCurrency(salesReport.summary.total_unpaid_amount) }}
             </p>
             <p class="text-xs text-slate-500 mt-1">
               {{ formatNumber(salesReport.summary.unpaid_sales_count) }} unpaid · {{ formatNumber(salesReport.summary.partial_sales_count) }} partial
             </p>
           </div>
           <div class="card p-4">
-            <p class="text-xs font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">Total Discounts Given</p>
+            <p class="text-xs font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">Discounts &amp; Delivery Fees</p>
             <p class="mt-2 text-2xl font-bold font-mono text-amber-600 dark:text-amber-400">
-              {{ formatCurrency(salesReport.summary.total_discounts_given) }}
+              {{ formatPrimaryCurrency(salesReport.summary.total_discounts_given) }}
             </p>
-            <p class="text-xs text-slate-500 mt-1">{{ formatNumber(salesReport.summary.discounted_sales_count) }} discounted sales</p>
+            <p v-if="formatSecondaryCurrency(salesReport.summary.total_discounts_given)" class="text-xs font-mono text-amber-600/80">
+              {{ formatSecondaryCurrency(salesReport.summary.total_discounts_given) }}
+            </p>
+            <p class="text-xs text-slate-500 mt-1">
+              {{ formatNumber(salesReport.summary.discounted_sales_count) }} discounted · Delivery fees: {{ formatPrimaryCurrency(salesReport.summary.total_delivery_fees || 0) }}
+            </p>
           </div>
         </div>
 
@@ -451,9 +504,19 @@
                   </td>
                   <td class="px-4 py-3 text-right">{{ formatNumber(pm.sales_count) }}</td>
                   <td class="px-4 py-3 text-right text-emerald-600 dark:text-emerald-400">{{ formatNumber(pm.paid_count) }}</td>
-                  <td class="px-4 py-3 text-right text-amber-600 dark:text-amber-400">{{ formatCurrency(pm.discount_amount) }}</td>
-                  <td class="px-4 py-3 text-right text-emerald-600 dark:text-emerald-400 font-semibold">{{ formatCurrency(pm.paid_amount) }}</td>
-                  <td class="px-5 py-3 text-right font-bold text-slate-900 dark:text-white">{{ formatCurrency(pm.total_amount) }}</td>
+                  <td class="px-4 py-3 text-right text-amber-600 dark:text-amber-400 whitespace-nowrap">{{ formatPrimaryCurrency(pm.discount_amount) }}</td>
+                  <td class="px-4 py-3 text-right text-emerald-600 dark:text-emerald-400 font-semibold whitespace-nowrap">
+                    <p>{{ formatPrimaryCurrency(pm.paid_amount) }}</p>
+                    <p v-if="formatSecondaryCurrency(pm.paid_amount)" class="text-[10px] font-normal text-emerald-600/75 dark:text-emerald-400/75">
+                      {{ formatSecondaryCurrency(pm.paid_amount) }}
+                    </p>
+                  </td>
+                  <td class="px-5 py-3 text-right font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                    <p>{{ formatPrimaryCurrency(pm.total_amount) }}</p>
+                    <p v-if="formatSecondaryCurrency(pm.total_amount)" class="text-[10px] font-normal text-slate-500 dark:text-slate-400">
+                      {{ formatSecondaryCurrency(pm.total_amount) }}
+                    </p>
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -482,6 +545,8 @@
                   <th class="px-4 py-3 text-right font-semibold">Total</th>
                   <th class="px-4 py-3 text-left font-semibold">Method</th>
                   <th class="px-4 py-3 text-left font-semibold">Status</th>
+                  <th class="px-4 py-3 text-left font-semibold">Delivery By</th>
+                  <th class="px-4 py-3 text-left font-semibold">Delivery Status</th>
                   <th class="px-4 py-3 text-left font-semibold">Paid At</th>
                 </tr>
               </thead>
@@ -497,18 +562,30 @@
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-xs">
                     <span v-if="s.has_discount" class="font-semibold text-amber-600 dark:text-amber-400">
-                      Yes (-{{ formatCurrency(s.discount_amount) }})
+                      Yes (-{{ formatPrimaryCurrency(s.discount_amount) }})
                     </span>
                     <span v-else class="text-slate-400">No</span>
                   </td>
                   <td class="px-4 py-3 text-right font-mono font-bold whitespace-nowrap">
-                    {{ formatCurrency(s.total_amount) }}
+                    <p>{{ formatPrimaryCurrency(s.total_amount) }}</p>
+                    <p v-if="formatSecondaryCurrency(s.total_amount)" class="text-[10px] font-normal text-slate-500 dark:text-slate-400">
+                      {{ formatSecondaryCurrency(s.total_amount) }}
+                    </p>
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap">
                     <PaymentMethodBadge :method="s.payment_method" />
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap">
                     <StatusBadge :status="s.payment_status" />
+                  </td>
+                  <td class="px-4 py-3 whitespace-nowrap text-xs">
+                    <p class="font-semibold text-slate-800 dark:text-slate-100">{{ s.delivery_by || 'Self Pickup' }}</p>
+                    <p v-if="s.delivery_tracking_no" class="text-[11px] font-mono text-indigo-600 dark:text-indigo-400">
+                      #{{ s.delivery_tracking_no }}
+                    </p>
+                  </td>
+                  <td class="px-4 py-3 whitespace-nowrap">
+                    <StatusBadge :status="s.delivery_status || 'picked_up'" />
                   </td>
                   <td class="px-4 py-3 text-xs text-slate-500 whitespace-nowrap">
                     {{ s.paid_at ? formatDateTime(s.paid_at) : 'Pending' }}
@@ -536,7 +613,14 @@ import { Download, FileDown, Printer } from 'lucide-vue-next'
 import api, { downloadCsv } from '@/services/api'
 import { useInventoryStore } from '@/stores/inventory'
 import { useToastStore } from '@/stores/toast'
-import { extractErrorMessage, formatCurrency, formatDateTime, formatNumber } from '@/utils/formatters'
+import {
+  extractErrorMessage,
+  formatCurrency,
+  formatDateTime,
+  formatNumber,
+  formatPrimaryCurrency,
+  formatSecondaryCurrency,
+} from '@/utils/formatters'
 import { generateSalesReportPdf } from '@/utils/pdfExport'
 import StockTrendChart from '@/components/charts/StockTrendChart.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -605,12 +689,26 @@ const valuation = ref(null)
 const loadingMov = ref(false)
 const movementReport = ref(null)
 
+const deliveryPresets = [
+  'Self Pickup',
+  'In-House Driver',
+  'Virak Buntham (VET)',
+  'J&T Express',
+  'GrabExpress',
+  'Nham24',
+  'CE Express',
+  'Larryta',
+  'Other',
+]
+
 const salesFilters = reactive({
   date_from: '',
   date_to: '',
   payment_method: '',
   payment_status: '',
   has_discount: '',
+  delivery_by: '',
+  delivery_status: '',
 })
 const loadingSales = ref(false)
 const salesReport = ref(null)
@@ -642,6 +740,8 @@ function buildSalesParams() {
   if (salesFilters.payment_status) p.payment_status = salesFilters.payment_status
   if (salesFilters.has_discount === 'true') p.has_discount = true
   if (salesFilters.has_discount === 'false') p.has_discount = false
+  if (salesFilters.delivery_by) p.delivery_by = salesFilters.delivery_by
+  if (salesFilters.delivery_status) p.delivery_status = salesFilters.delivery_status
   return p
 }
 
@@ -706,6 +806,8 @@ function resetSalesFilters() {
   salesFilters.payment_method = ''
   salesFilters.payment_status = ''
   salesFilters.has_discount = ''
+  salesFilters.delivery_by = ''
+  salesFilters.delivery_status = ''
 }
 
 function exportSalesReportPdf() {

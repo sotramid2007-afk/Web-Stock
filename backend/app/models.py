@@ -210,6 +210,7 @@ class Sale(Base):
         CheckConstraint("subtotal >= 0", name="ck_sales_subtotal_nonneg"),
         CheckConstraint("discount_value >= 0", name="ck_sales_discount_value_nonneg"),
         CheckConstraint("discount_amount >= 0", name="ck_sales_discount_amount_nonneg"),
+        CheckConstraint("delivery_fee >= 0", name="ck_sales_delivery_fee_nonneg"),
         CheckConstraint("total_amount >= 0", name="ck_sales_total_amount_nonneg"),
         CheckConstraint(
             "discount_type IN ('none', 'percent', 'fixed')",
@@ -219,9 +220,18 @@ class Sale(Base):
             "payment_status IN ('paid', 'unpaid', 'partial')",
             name="ck_sales_payment_status",
         ),
+        CheckConstraint(
+            "delivery_fee_paid_by IN ('customer', 'shop_free')",
+            name="ck_sales_delivery_fee_paid_by",
+        ),
+        CheckConstraint(
+            "delivery_status IN ('picked_up', 'pending', 'shipped', 'delivered', 'cancelled')",
+            name="ck_sales_delivery_status",
+        ),
         Index("ix_sales_payment_method_created", "payment_method", "created_at"),
         Index("ix_sales_status_created", "payment_status", "created_at"),
         Index("ix_sales_customer_created", "customer_id", "created_at"),
+        Index("ix_sales_delivery_status_created", "delivery_status", "created_at"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
@@ -256,6 +266,26 @@ class Sale(Base):
         DateTime(timezone=True), nullable=True, index=True
     )
     payment_reference: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    delivery_by: Mapped[str] = mapped_column(
+        String(80), nullable=False, default="Self Pickup", server_default="Self Pickup", index=True
+    )
+    delivery_contact: Mapped[Optional[str]] = mapped_column(String(160), nullable=True)
+    delivery_tracking_no: Mapped[Optional[str]] = mapped_column(
+        String(120), nullable=True, index=True
+    )
+    delivery_address: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    delivery_fee: Mapped[Decimal] = mapped_column(
+        Numeric(12, 2), nullable=False, default=Decimal("0.00"), server_default="0.00"
+    )
+    delivery_fee_paid_by: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="customer", server_default="customer"
+    )
+    delivery_status: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="picked_up", server_default="picked_up", index=True
+    )
+    delivered_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True, index=True
+    )
     note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now, index=True

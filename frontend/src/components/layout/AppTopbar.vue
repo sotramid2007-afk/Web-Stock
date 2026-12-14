@@ -87,6 +87,118 @@
         </span>
       </RouterLink>
 
+      <!-- Currency & KH Riel Rate Switcher -->
+      <div ref="currencyContainer" class="relative">
+        <button
+          type="button"
+          class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-800/80 px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+          title="Switch USD / KH (Riel) & edit exchange rate"
+          @click="toggleCurrencyMenu"
+        >
+          <Coins class="h-3.5 w-3.5 text-amber-500 shrink-0" />
+          <span>{{ currencyLabel }}</span>
+          <span class="hidden md:inline text-[11px] font-mono text-slate-400">
+            {{ formatNumber(currencyState.rate) }}៛
+          </span>
+        </button>
+
+        <div
+          v-if="currencyMenuOpen"
+          class="absolute right-0 mt-2 w-72 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl p-4 space-y-3.5 z-50"
+        >
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                Currency &amp; KH (Riel)
+              </p>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                Change display currency &amp; rate anytime
+              </p>
+            </div>
+            <button
+              type="button"
+              class="rounded-lg p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+              @click="currencyMenuOpen = false"
+            >
+              <X class="h-4 w-4" />
+            </button>
+          </div>
+
+          <div>
+            <label class="form-label">Display Mode</label>
+            <div class="grid grid-cols-3 rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5 text-xs font-semibold">
+              <button
+                type="button"
+                class="rounded-md py-1.5 transition"
+                :class="currencyState.mode === 'both' ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm' : 'text-slate-500'"
+                @click="setCurrencyMode('both')"
+              >
+                Both ($+៛)
+              </button>
+              <button
+                type="button"
+                class="rounded-md py-1.5 transition"
+                :class="currencyState.mode === 'usd' ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm' : 'text-slate-500'"
+                @click="setCurrencyMode('usd')"
+              >
+                USD ($)
+              </button>
+              <button
+                type="button"
+                class="rounded-md py-1.5 transition"
+                :class="currencyState.mode === 'khr' ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm' : 'text-slate-500'"
+                @click="setCurrencyMode('khr')"
+              >
+                KHR (៛)
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label class="form-label">Exchange Rate (1 USD = ? KHR)</label>
+            <div class="flex items-center gap-2">
+              <input
+                v-model.number="rateInput"
+                type="number"
+                min="100"
+                max="100000"
+                step="10"
+                class="input-field font-mono text-xs flex-1"
+                @keydown.enter.prevent="applyRate"
+              />
+              <button
+                type="button"
+                class="btn-primary px-3 py-2 text-xs shrink-0"
+                @click="applyRate"
+              >
+                Apply
+              </button>
+            </div>
+            <div class="mt-2 flex flex-wrap gap-1.5">
+              <button
+                v-for="preset in KHR_RATE_PRESETS"
+                :key="preset"
+                type="button"
+                class="rounded-md px-2 py-0.5 text-[11px] font-mono font-semibold border transition"
+                :class="
+                  currencyState.rate === preset
+                    ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300'
+                    : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                "
+                @click="selectPresetRate(preset)"
+              >
+                {{ formatNumber(preset) }}៛
+              </button>
+            </div>
+          </div>
+
+          <div class="rounded-lg bg-slate-50 dark:bg-slate-800/70 px-3 py-2 text-[11px] text-slate-600 dark:text-slate-300 flex items-center justify-between font-mono">
+            <span>$1.00 = {{ formatKhr(1) }}</span>
+            <span>$10.00 = {{ formatKhr(10) }}</span>
+          </div>
+        </div>
+      </div>
+
       <!-- Light / Dark Mode Toggle -->
       <button
         type="button"
@@ -118,15 +230,21 @@
 </template>
 
 <script setup>
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Bell, Loader2, LogOut, Menu, Moon, Search, Sun, X } from 'lucide-vue-next'
+import { Bell, Coins, Loader2, LogOut, Menu, Moon, Search, Sun, X } from 'lucide-vue-next'
 import api from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
+import {
+  currencyState,
+  KHR_RATE_PRESETS,
+  setCurrencyMode,
+  setKhrRate,
+} from '@/stores/currency'
 import { useInventoryStore } from '@/stores/inventory'
 import { useThemeStore } from '@/stores/theme'
 import { useToastStore } from '@/stores/toast'
-import { resolveImageUrl } from '@/utils/formatters'
+import { formatKhr, formatNumber, resolveImageUrl } from '@/utils/formatters'
 import StatusBadge from '@/components/common/StatusBadge.vue'
 
 const emit = defineEmits(['open-mobile'])
@@ -142,6 +260,35 @@ const results = ref([])
 const searching = ref(false)
 const dropdownOpen = ref(false)
 const searchContainer = ref(null)
+const currencyMenuOpen = ref(false)
+const currencyContainer = ref(null)
+const rateInput = ref(currencyState.rate)
+
+const currencyLabel = computed(() => {
+  if (currencyState.mode === 'usd') return 'USD ($)'
+  if (currencyState.mode === 'khr') return 'KHR (៛)'
+  return '$ + ៛'
+})
+
+function toggleCurrencyMenu() {
+  rateInput.value = currencyState.rate
+  currencyMenuOpen.value = !currencyMenuOpen.value
+}
+
+function applyRate() {
+  if (setKhrRate(rateInput.value)) {
+    toast.success(`Exchange rate updated: $1.00 = ${formatNumber(currencyState.rate)} ៛`)
+  } else {
+    toast.error('Please enter a valid KHR rate (100 – 100,000).')
+    rateInput.value = currencyState.rate
+  }
+}
+
+function selectPresetRate(preset) {
+  rateInput.value = preset
+  setKhrRate(preset)
+  toast.success(`Exchange rate set to ${formatNumber(preset)} ៛ / USD`)
+}
 
 let debounceTimer = null
 
@@ -193,6 +340,9 @@ function handleLogout() {
 function handleClickOutside(e) {
   if (searchContainer.value && !searchContainer.value.contains(e.target)) {
     dropdownOpen.value = false
+  }
+  if (currencyContainer.value && !currencyContainer.value.contains(e.target)) {
+    currencyMenuOpen.value = false
   }
 }
 

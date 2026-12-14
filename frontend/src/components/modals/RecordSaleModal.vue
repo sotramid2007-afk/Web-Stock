@@ -192,9 +192,14 @@
 
               <div class="sm:col-span-2 text-right">
                 <label class="form-label">Line Total</label>
-                <p class="h-[38px] flex items-center justify-end font-mono font-bold text-sm text-slate-900 dark:text-white">
-                  {{ formatCurrency(computeLineTotal(line)) }}
-                </p>
+                <div class="min-h-[38px] flex flex-col items-end justify-center font-mono">
+                  <p class="font-bold text-sm text-slate-900 dark:text-white leading-tight">
+                    {{ formatPrimaryCurrency(computeLineTotal(line)) }}
+                  </p>
+                  <p v-if="formatSecondaryCurrency(computeLineTotal(line))" class="text-[10px] text-slate-500 dark:text-slate-400">
+                    {{ formatSecondaryCurrency(computeLineTotal(line)) }}
+                  </p>
+                </div>
               </div>
 
               <div class="sm:col-span-1 flex justify-end">
@@ -325,7 +330,7 @@
           <div class="space-y-1.5 text-sm">
             <div class="flex items-center justify-between text-slate-600 dark:text-slate-300">
               <span>Subtotal</span>
-              <span class="font-mono font-semibold">{{ formatCurrency(subtotal) }}</span>
+              <span class="font-mono font-semibold">{{ formatPrimaryCurrency(subtotal) }}</span>
             </div>
             <div class="flex items-center justify-between text-slate-600 dark:text-slate-300">
               <span>
@@ -338,23 +343,187 @@
                 class="font-mono font-semibold"
                 :class="computedDiscountAmount > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400'"
               >
-                -{{ formatCurrency(computedDiscountAmount) }}
+                -{{ formatPrimaryCurrency(computedDiscountAmount) }}
+              </span>
+            </div>
+            <div class="flex items-center justify-between text-slate-600 dark:text-slate-300">
+              <span>
+                Delivery Fee
+                <span
+                  v-if="form.delivery_by !== 'Self Pickup' && form.delivery_fee_paid_by === 'shop_free'"
+                  class="ml-1 rounded bg-emerald-100 dark:bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300"
+                >
+                  FREE
+                </span>
+              </span>
+              <span class="font-mono font-semibold">
+                <template v-if="form.delivery_by === 'Self Pickup'">
+                  <span class="text-slate-400">{{ formatPrimaryCurrency(0) }}</span>
+                </template>
+                <template v-else-if="form.delivery_fee_paid_by === 'shop_free'">
+                  <span class="text-emerald-600 dark:text-emerald-400">Free</span>
+                </template>
+                <template v-else>
+                  +{{ formatPrimaryCurrency(customerDeliveryCharge) }}
+                </template>
               </span>
             </div>
           </div>
 
-          <div class="pt-2.5 border-t border-indigo-200/80 dark:border-indigo-800/70 flex items-center justify-between">
-            <span class="text-xs font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
-              Final Total
-            </span>
-            <span class="text-2xl font-bold font-mono text-indigo-700 dark:text-indigo-300">
-              {{ formatCurrency(finalTotal) }}
-            </span>
+          <div class="pt-2.5 border-t border-indigo-200/80 dark:border-indigo-800/70 flex items-end justify-between gap-2">
+            <div>
+              <span class="text-xs font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+                Grand Total
+              </span>
+              <p class="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                Rate: $1 = {{ formatKhr(1) }}
+              </p>
+            </div>
+            <div class="text-right">
+              <p class="text-2xl font-bold font-mono text-indigo-700 dark:text-indigo-300 leading-tight">
+                {{ formatPrimaryCurrency(finalTotal) }}
+              </p>
+              <p
+                v-if="formatSecondaryCurrency(finalTotal)"
+                class="text-xs font-mono font-semibold text-indigo-600/80 dark:text-indigo-400 mt-0.5"
+              >
+                {{ formatSecondaryCurrency(finalTotal) }}
+              </p>
+            </div>
           </div>
         </div>
       </div>
 
-      <!-- 4. Payment Details Section -->
+      <!-- 4. Delivery Tracking ("Delivery By") Section -->
+      <div class="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-4 space-y-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <Truck class="h-4 w-4 text-sky-600 dark:text-sky-400" />
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+              Delivery ("Delivery By")
+            </h4>
+          </div>
+          <span
+            v-if="form.delivery_by === 'Self Pickup'"
+            class="inline-flex items-center gap-1 rounded-full bg-teal-50 dark:bg-teal-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-teal-700 dark:text-teal-300"
+          >
+            In-Store Pickup · Auto-marked Picked Up
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+          <div :class="form.delivery_by === 'Self Pickup' ? 'sm:col-span-12' : 'sm:col-span-6'">
+            <label class="form-label">Delivery By *</label>
+            <select v-model="form.delivery_by" class="input-field text-sm">
+              <option v-for="preset in deliveryPresets" :key="preset" :value="preset">
+                {{ preset }}
+              </option>
+            </select>
+          </div>
+
+          <div v-if="form.delivery_by !== 'Self Pickup'" class="sm:col-span-6">
+            <label class="form-label">Delivery Status</label>
+            <select v-model="form.delivery_status" class="input-field text-sm">
+              <option value="pending">Pending</option>
+              <option value="shipped">Shipped</option>
+              <option value="delivered">Delivered</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Extra Delivery Inputs (shown only when delivery_by != 'Self Pickup') -->
+        <div v-if="form.delivery_by !== 'Self Pickup'" class="space-y-3 pt-1">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="form-label">
+                {{
+                  form.delivery_by === 'In-House Driver'
+                    ? 'Driver Name / Phone'
+                    : form.delivery_by === 'Other'
+                      ? 'Custom Courier Name / Contact'
+                      : 'Courier Contact / Branch (Optional)'
+                }}
+              </label>
+              <input
+                v-model="form.delivery_contact"
+                type="text"
+                :placeholder="
+                  form.delivery_by === 'In-House Driver'
+                    ? 'e.g., Sokha · 012 998 877'
+                    : form.delivery_by === 'Other'
+                      ? 'e.g., Vireak Express · 096 111 222'
+                      : 'Optional driver or branch phone...'
+                "
+                class="input-field text-xs"
+              />
+            </div>
+
+            <div>
+              <label class="form-label">Tracking # / Waybill</label>
+              <input
+                v-model="form.delivery_tracking_no"
+                type="text"
+                placeholder="e.g., VET-2026-99401"
+                class="input-field font-mono text-xs"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label class="form-label">Delivery Address</label>
+            <textarea
+              v-model="form.delivery_address"
+              rows="2"
+              placeholder="Auto-filled from customer address if available; editable per sale..."
+              class="input-field text-xs"
+              @input="addressManuallyEdited = true"
+            />
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+            <div>
+              <label class="form-label">
+                Delivery Fee (USD)
+                <span v-if="Number(form.delivery_fee) > 0" class="normal-case font-mono text-slate-400 ml-1">
+                  ≈ {{ formatKhr(form.delivery_fee) }}
+                </span>
+              </label>
+              <input
+                v-model.number="form.delivery_fee"
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="0.00"
+                class="input-field font-mono text-sm"
+              />
+            </div>
+
+            <div>
+              <label class="form-label">Delivery Fee Paid By</label>
+              <div class="grid grid-cols-2 rounded-lg bg-slate-200/70 dark:bg-slate-800 p-0.5 text-xs font-semibold h-[38px]">
+                <button
+                  type="button"
+                  class="rounded-md transition"
+                  :class="form.delivery_fee_paid_by === 'customer' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500'"
+                  @click="form.delivery_fee_paid_by = 'customer'"
+                >
+                  Customer (+Total)
+                </button>
+                <button
+                  type="button"
+                  class="rounded-md transition"
+                  :class="form.delivery_fee_paid_by === 'shop_free' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-500'"
+                  @click="form.delivery_fee_paid_by = 'shop_free'"
+                >
+                  Free Delivery
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5. Payment Details Section -->
       <div class="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-4 space-y-4">
         <div class="flex items-center gap-2">
           <CreditCard class="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
@@ -484,6 +653,7 @@ import {
   Search,
   ShoppingBag,
   Trash2,
+  Truck,
   UserCheck,
   UserPlus,
 } from 'lucide-vue-next'
@@ -493,6 +663,9 @@ import { useToastStore } from '@/stores/toast'
 import {
   extractErrorMessage,
   formatCurrency,
+  formatKhr,
+  formatPrimaryCurrency,
+  formatSecondaryCurrency,
   localDateTimeToIso,
   toLocalDateTimeInput,
 } from '@/utils/formatters'
@@ -533,12 +706,31 @@ function createLine(item = null) {
   }
 }
 
+const deliveryPresets = [
+  'Self Pickup',
+  'In-House Driver',
+  'Virak Buntham (VET)',
+  'J&T Express',
+  'GrabExpress',
+  'Nham24',
+  'CE Express',
+  'Larryta',
+  'Other',
+]
+
 const form = reactive({
   customer_id: '',
   lines: [createLine()],
   has_discount: false,
   discount_type: 'percent',
   discount_value: 0,
+  delivery_by: 'Self Pickup',
+  delivery_contact: '',
+  delivery_tracking_no: '',
+  delivery_address: '',
+  delivery_fee: 0,
+  delivery_fee_paid_by: 'customer',
+  delivery_status: 'picked_up',
   payment_method_choice: 'ABA',
   custom_payment_method: '',
   payment_status: 'paid',
@@ -546,6 +738,7 @@ const form = reactive({
   payment_reference: '',
   note: '',
 })
+const addressManuallyEdited = ref(false)
 
 const paymentMethods = [
   {
@@ -655,8 +848,18 @@ const computedDiscountAmount = computed(() =>
   Math.min(rawDiscountAmount.value, subtotal.value)
 )
 
+const customerDeliveryCharge = computed(() => {
+  if (form.delivery_by === 'Self Pickup' || form.delivery_fee_paid_by === 'shop_free') {
+    return 0
+  }
+  return Math.max(0, Math.round(Number(form.delivery_fee || 0) * 100) / 100)
+})
+
 const finalTotal = computed(() =>
-  Math.max(0, Math.round((subtotal.value - computedDiscountAmount.value) * 100) / 100)
+  Math.max(
+    0,
+    Math.round((subtotal.value - computedDiscountAmount.value + customerDeliveryCharge.value) * 100) / 100
+  )
 )
 
 const hasStockError = computed(() => form.lines.some((l) => isLineOverStock(l)))
@@ -685,6 +888,40 @@ watch(
       form.paid_at_local = toLocalDateTimeInput()
     } else if (status === 'unpaid') {
       form.paid_at_local = ''
+    }
+  }
+)
+
+watch(
+  () => form.customer_id,
+  (custId) => {
+    if (addressManuallyEdited.value) return
+    if (!custId) {
+      form.delivery_address = ''
+      return
+    }
+    const match = customers.value.find((c) => String(c.id) === String(custId))
+    form.delivery_address = match?.address || ''
+  }
+)
+
+watch(
+  () => form.delivery_by,
+  (method) => {
+    if (method === 'Self Pickup') {
+      form.delivery_fee = 0
+      form.delivery_fee_paid_by = 'customer'
+      form.delivery_status = 'picked_up'
+    } else {
+      if (form.delivery_status === 'picked_up' || !form.delivery_status) {
+        form.delivery_status = 'pending'
+      }
+      if (!form.delivery_address && form.customer_id) {
+        const match = customers.value.find((c) => String(c.id) === String(form.customer_id))
+        if (match?.address) {
+          form.delivery_address = match.address
+        }
+      }
     }
   }
 )
@@ -718,6 +955,14 @@ watch(
     form.has_discount = false
     form.discount_type = 'percent'
     form.discount_value = 0
+    form.delivery_by = 'Self Pickup'
+    form.delivery_contact = ''
+    form.delivery_tracking_no = ''
+    form.delivery_address = ''
+    addressManuallyEdited.value = false
+    form.delivery_fee = 0
+    form.delivery_fee_paid_by = 'customer'
+    form.delivery_status = 'picked_up'
     form.payment_method_choice = 'ABA'
     form.custom_payment_method = ''
     form.payment_status = 'paid'
@@ -748,7 +993,9 @@ async function saveQuickCustomer() {
       address: quickCustomer.address.trim() || null,
     })
     customers.value = [data, ...customers.value]
+    addressManuallyEdited.value = false
     form.customer_id = String(data.id)
+    form.delivery_address = data.address || ''
     showQuickAdd.value = false
     quickCustomer.name = ''
     quickCustomer.phone = ''
@@ -797,6 +1044,13 @@ async function submitSale() {
         ? localDateTimeToIso(form.paid_at_local)
         : null,
       payment_reference: form.payment_reference.trim() || null,
+      delivery_by: form.delivery_by,
+      delivery_contact: form.delivery_by !== 'Self Pickup' ? (form.delivery_contact.trim() || null) : null,
+      delivery_tracking_no: form.delivery_by !== 'Self Pickup' ? (form.delivery_tracking_no.trim() || null) : null,
+      delivery_address: form.delivery_by !== 'Self Pickup' ? (form.delivery_address.trim() || null) : null,
+      delivery_fee: form.delivery_by !== 'Self Pickup' ? Number(form.delivery_fee || 0).toFixed(2) : '0.00',
+      delivery_fee_paid_by: form.delivery_by !== 'Self Pickup' ? form.delivery_fee_paid_by : 'customer',
+      delivery_status: form.delivery_by === 'Self Pickup' ? 'picked_up' : form.delivery_status,
       note: form.note.trim() || null,
     }
 

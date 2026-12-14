@@ -34,8 +34,98 @@
       </div>
     </div>
 
-    <!-- SECURITY TAB (Passkeys — Available to ALL logged-in users) -->
-    <PasskeySecurityPanel v-if="activeTab === 'security'" />
+    <!-- SECURITY & PREFERENCES TAB (Available to ALL logged-in users) -->
+    <div v-if="activeTab === 'security'" class="space-y-6">
+      <!-- Currency & KH (Riel) Exchange Rate Card -->
+      <div class="card p-6 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-start gap-3">
+            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400">
+              <Coins class="h-5 w-5" />
+            </div>
+            <div>
+              <h2 class="text-base font-semibold text-slate-900 dark:text-white">
+                Currency &amp; KH (Riel) Exchange Rate
+              </h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Choose whether prices display in Both (USD + ៛), USD only, or KH Riel only, and adjust your shop's USD → KHR rate anytime.
+              </p>
+            </div>
+          </div>
+          <span class="rounded-lg bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-xs font-mono font-semibold text-slate-700 dark:text-slate-200 self-start sm:self-auto">
+            $1.00 = {{ formatKhr(1) }}
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+          <div>
+            <label class="form-label">Display Currency Mode</label>
+            <div class="grid grid-cols-3 rounded-xl bg-slate-100 dark:bg-slate-800 p-1 text-xs font-semibold">
+              <button
+                type="button"
+                class="rounded-lg py-2 transition"
+                :class="currencyState.mode === 'both' ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm' : 'text-slate-500'"
+                @click="setCurrencyMode('both')"
+              >
+                Both ($ + ៛)
+              </button>
+              <button
+                type="button"
+                class="rounded-lg py-2 transition"
+                :class="currencyState.mode === 'usd' ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm' : 'text-slate-500'"
+                @click="setCurrencyMode('usd')"
+              >
+                USD ($)
+              </button>
+              <button
+                type="button"
+                class="rounded-lg py-2 transition"
+                :class="currencyState.mode === 'khr' ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm' : 'text-slate-500'"
+                @click="setCurrencyMode('khr')"
+              >
+                KHR (៛)
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label class="form-label">USD to KHR Exchange Rate</label>
+            <div class="flex items-center gap-2">
+              <input
+                v-model.number="settingsRateInput"
+                type="number"
+                min="100"
+                max="100000"
+                step="10"
+                class="input-field font-mono text-sm flex-1"
+                @keydown.enter.prevent="saveSettingsRate"
+              />
+              <button type="button" class="btn-primary text-xs shrink-0" @click="saveSettingsRate">
+                Save Rate
+              </button>
+            </div>
+            <div class="mt-2 flex flex-wrap gap-1.5">
+              <button
+                v-for="preset in KHR_RATE_PRESETS"
+                :key="preset"
+                type="button"
+                class="rounded-md px-2.5 py-1 text-xs font-mono font-semibold border transition"
+                :class="
+                  currencyState.rate === preset
+                    ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300'
+                    : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                "
+                @click="pickSettingsPreset(preset)"
+              >
+                {{ formatNumber(preset) }} ៛
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <PasskeySecurityPanel />
+    </div>
 
     <!-- DATA MANAGEMENT TAB (Admin Only) -->
     <template v-else-if="activeTab === 'data' && auth.isAdmin">
@@ -405,6 +495,7 @@ import { computed, onMounted, ref } from 'vue'
 import {
   AlertTriangle,
   CheckCircle2,
+  Coins,
   Database,
   Download,
   FileArchive,
@@ -420,9 +511,15 @@ import {
 } from 'lucide-vue-next'
 import api, { downloadFile } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
+import {
+  currencyState,
+  KHR_RATE_PRESETS,
+  setCurrencyMode,
+  setKhrRate,
+} from '@/stores/currency'
 import { useInventoryStore } from '@/stores/inventory'
 import { useToastStore } from '@/stores/toast'
-import { extractErrorMessage, formatNumber } from '@/utils/formatters'
+import { extractErrorMessage, formatKhr, formatNumber } from '@/utils/formatters'
 import ConfirmModal from '@/components/common/ConfirmModal.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import ModalDialog from '@/components/common/ModalDialog.vue'
@@ -434,7 +531,23 @@ const inventory = useInventoryStore()
 const toast = useToastStore()
 
 const activeTab = ref('security')
+const settingsRateInput = ref(currencyState.rate)
 const loading = ref(false)
+
+function saveSettingsRate() {
+  if (setKhrRate(settingsRateInput.value)) {
+    toast.success(`Saved exchange rate: $1.00 = ${formatNumber(currencyState.rate)} ៛`)
+  } else {
+    toast.error('Please enter a valid KHR rate (100 – 100,000).')
+    settingsRateInput.value = currencyState.rate
+  }
+}
+
+function pickSettingsPreset(preset) {
+  settingsRateInput.value = preset
+  setKhrRate(preset)
+  toast.success(`Exchange rate updated to ${formatNumber(preset)} ៛ / USD`)
+}
 const summary = ref(null)
 const removeStaffUsers = ref(false)
 

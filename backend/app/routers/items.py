@@ -3,7 +3,7 @@ import io
 import math
 import uuid
 from datetime import datetime, time, timezone
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -868,12 +868,15 @@ def get_item_sales_history(
         # Prorate order-level discount across lines (exact match to sale.total_amount for 1-item sales)
         if sale_subtotal > 0 and sale_discount > 0:
             prorated_order_discount = (line_total * sale_discount / sale_subtotal).quantize(
-                Decimal("0.01")
+                Decimal("0.01"), rounding=ROUND_HALF_UP
             )
         else:
             prorated_order_discount = Decimal("0.00")
 
-        final_paid = max(Decimal("0.00"), (line_total - prorated_order_discount).quantize(Decimal("0.01")))
+        final_paid = max(
+            Decimal("0.00"),
+            (line_total - prorated_order_discount).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
+        )
         total_revenue += final_paid
 
         rows.append(
@@ -897,6 +900,13 @@ def get_item_sales_history(
                 payment_status=sale.payment_status,
                 paid_at=sale.paid_at,
                 payment_reference=sale.payment_reference,
+                delivery_by=sale.delivery_by or "Self Pickup",
+                delivery_contact=sale.delivery_contact,
+                delivery_tracking_no=sale.delivery_tracking_no,
+                delivery_fee=round(float(sale.delivery_fee or 0), 2),
+                delivery_fee_paid_by=sale.delivery_fee_paid_by or "customer",
+                delivery_status=sale.delivery_status or "picked_up",
+                delivered_at=sale.delivered_at,
                 sold_at=sale.created_at,
                 sold_by=sale.user.username if sale.user else "system",
             )

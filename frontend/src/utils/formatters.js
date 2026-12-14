@@ -1,4 +1,6 @@
-export function formatCurrency(value) {
+import { currencyState } from '../stores/currency.js'
+
+export function formatUsd(value) {
   const num = Number(value ?? 0)
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
@@ -6,6 +8,57 @@ export function formatCurrency(value) {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(Number.isFinite(num) ? num : 0)
+}
+
+export function usdToKhr(value, rate = currencyState.rate) {
+  const num = Number(value ?? 0)
+  const effectiveRate = Number.isFinite(Number(rate)) && Number(rate) > 0 ? Number(rate) : 4100
+  if (!Number.isFinite(num)) return 0
+  return Math.round(num * effectiveRate)
+}
+
+export function formatKhr(value, { pdfSafe = false, rate = currencyState.rate } = {}) {
+  const riel = usdToKhr(value, rate)
+  const formatted = new Intl.NumberFormat('en-US', {
+    maximumFractionDigits: 0,
+  }).format(riel)
+  return pdfSafe ? `KHR ${formatted}` : `${formatted} ៛`
+}
+
+export function formatCurrency(value, options = {}) {
+  const mode = options.mode || currencyState.mode || 'both'
+  const rate = options.rate || currencyState.rate || 4100
+  const pdfSafe = Boolean(options.pdfSafe)
+
+  if (mode === 'usd') {
+    return formatUsd(value)
+  }
+  if (mode === 'khr') {
+    return formatKhr(value, { pdfSafe, rate })
+  }
+  const usd = formatUsd(value)
+  const khr = formatKhr(value, { pdfSafe, rate })
+  return pdfSafe ? `${usd} / ${khr}` : `${usd} (${khr})`
+}
+
+export function formatPrimaryCurrency(value, options = {}) {
+  const mode = options.mode || currencyState.mode || 'both'
+  const rate = options.rate || currencyState.rate || 4100
+  const pdfSafe = Boolean(options.pdfSafe)
+  if (mode === 'khr') {
+    return formatKhr(value, { pdfSafe, rate })
+  }
+  return formatUsd(value)
+}
+
+export function formatSecondaryCurrency(value, options = {}) {
+  const mode = options.mode || currencyState.mode || 'both'
+  const rate = options.rate || currencyState.rate || 4100
+  const pdfSafe = Boolean(options.pdfSafe)
+  if (mode === 'both') {
+    return formatKhr(value, { pdfSafe, rate })
+  }
+  return ''
 }
 
 export function formatNumber(value) {

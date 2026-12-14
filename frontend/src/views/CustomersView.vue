@@ -95,8 +95,11 @@
                   {{ cust.sales_count }} order(s)
                 </RouterLink>
               </td>
-              <td class="px-4 py-3.5 text-right whitespace-nowrap font-mono font-semibold text-slate-900 dark:text-white">
-                {{ formatCurrency(cust.total_spent) }}
+              <td class="px-4 py-3.5 text-right whitespace-nowrap font-mono">
+                <p class="font-semibold text-slate-900 dark:text-white">{{ formatPrimaryCurrency(cust.total_spent) }}</p>
+                <p v-if="formatSecondaryCurrency(cust.total_spent)" class="text-[11px] text-slate-500 dark:text-slate-400">
+                  {{ formatSecondaryCurrency(cust.total_spent) }}
+                </p>
               </td>
               <td class="px-5 py-3.5 text-right whitespace-nowrap">
                 <div class="inline-flex items-center gap-1">
@@ -212,7 +215,12 @@ import { Loader2, Pencil, Phone, Search, Trash2, UserPlus } from 'lucide-vue-nex
 import api from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
-import { extractErrorMessage, formatCurrency, formatDateTime } from '@/utils/formatters'
+import {
+  extractErrorMessage,
+  formatDateTime,
+  formatPrimaryCurrency,
+  formatSecondaryCurrency,
+} from '@/utils/formatters'
 import ConfirmModal from '@/components/common/ConfirmModal.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'

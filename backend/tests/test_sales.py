@@ -589,3 +589,226 @@ def test_paid_at_timestamps_mark_paid_filtering_buyer_lookup_dashboard_and_backu
 
     after_restore_buyers = sales_client.get(f"/api/items/{kb['id']}/sales", headers=admin_hdr).json()
     assert after_restore_buyers["total_sales_count"] == 2
+
+
+def test_delivery_tracking_defaults_fee_math_patch_filters_buyers_and_backup(
+    sales_client: TestClient,
+):
+    seed_database(reset=True)
+    admin_hdr = _auth_header(sales_client, "admin@voltstock.io", "Admin123!")
+
+    customer = sales_client.post(
+        "/api/customers",
+        headers=admin_hdr,
+        json={
+            "name": "Rithy Meas",
+            "phone": "077-888-999",
+            "address": "No. 45, Street 271, Tuol Kork, Phnom Penh",
+        },
+    ).json()
+
+    items = sales_client.get("/api/items", headers=admin_hdr).json()["items"]
+    kb = next(i for i in items if i["sku"] == "VS-AUD-004")
+
+    # 1. Self Pickup defaults -> delivery_status='picked_up', delivered_at auto-set, delivery_fee=0
+    pickup_sale = sales_client.post(
+        "/api/sales",
+        headers=admin_hdr,
+        json={
+            "customer_id": customer["id"],
+            "items": [{"item_id": kb["id"], "quantity": 1, "unit_price": "100.00"}],
+            "payment_method": "Cash",
+            "payment_status": "paid",
+            "delivery_by": "Self Pickup",
+        },
+    )
+    assert pickup_sale.status_code == 201, pickup_sale.text
+    p_data = pickup_sale.json()
+    assert p_data["delivery_by"] == "Self Pickup"
+    assert p_data["delivery_status"] == "picked_up"
+    assert p_data["delivered_at"] is not None
+    assert p_data["delivery_fee"] == 0.00
+    assert p_data["total_amount"] == 100.00
+
+    # 2. Customer-paid delivery fee + discount -> total = 100 - 10 + 3.50 = 93.50; address auto-filled
+    vet_sale = sales_client.post(
+        "/api/sales",
+        headers=admin_hdr,
+        json={
+            "customer_id": customer["id"],
+            "items": [{"item_id": kb["id"], "quantity": 1, "unit_price": "100.00"}],
+            "has_discount": True,
+            "discount_type": "percent",
+            "discount_value": "10",
+            "payment_method": "ABA",
+            "payment_status": "paid",
+            "delivery_by": "Virak Buntham (VET)",
+            "delivery_fee": "3.50",
+            "delivery_fee_paid_by": "customer",
+            "delivery_status": "pending",
+        },
+    )
+    assert vet_sale.status_code == 201, vet_sale.text
+    v_data = vet_sale.json()
+    assert v_data["delivery_by"] == "Virak Buntham (VET)"
+    assert v_data["delivery_address"] == "No. 45, Street 271, Tuol Kork, Phnom Penh"
+    assert v_data["delivery_fee"] == 3.50
+    assert v_data["delivery_fee_paid_by"] == "customer"
+    assert v_data["delivery_status"] == "pending"
+    assert v_data["delivered_at"] is None
+    assert v_data["total_amount"] == 93.50
+
+    # 3. Free Delivery (shop_free) -> fee recorded as 4.00, NOT added to customer total (100 - 15 = 85.00)
+    free_sale = sales_client.post(
+        "/api/sales",
+        headers=admin_hdr,
+        json={
+            "customer_id": customer["id"],
+            "items": [{"item_id": kb["id"], "quantity": 1, "unit_price": "100.00"}],
+            "has_discount": True,
+            "discount_type": "fixed",
+            "discount_value": "15.00",
+            "payment_method": "KHQR",
+            "payment_status": "paid",
+            "delivery_by": "GrabExpress",
+            "delivery_contact": "Driver Visal (015-222-333)",
+            "delivery_address": "Aeon Mall Sen Sok, Phnom Penh",
+            "delivery_fee": "4.00",
+            "delivery_fee_paid_by": "shop_free",
+            "delivery_status": "shipped",
+        },
+    )
+    assert free_sale.status_code == 201, free_sale.text
+    f_data = free_sale.json()
+    assert f_data["delivery_fee"] == 4.00
+    assert f_data["delivery_fee_paid_by"] == "shop_free"
+    assert f_data["delivery_address"] == "Aeon Mall Sen Sok, Phnom Penh"
+    assert f_data["delivery_status"] == "shipped"
+    assert f_data["delivered_at"] is None
+    assert f_data["total_amount"] == 85.00
+
+    # 4. PATCH /api/sales/{id}/delivery -> first add tracking # (shipped), then mark delivered (sets delivered_at)
+    ship_patch = sales_client.patch(
+        f"/api/sales/{v_data['id']}/delivery",
+        headers=admin_hdr,
+        json={
+            "delivery_tracking_no": "VET-PP-99012",
+            "delivery_contact": "VET Tuol Kork Branch",
+            "delivery_status": "shipped",
+        },
+    )
+    assert ship_patch.status_code == 200, ship_patch.text
+    assert ship_patch.json()["delivery_tracking_no"] == "VET-PP-99012"
+    assert ship_patch.json()["delivery_status"] == "shipped"
+    assert ship_patch.json()["delivered_at"] is None
+
+    deliv_patch = sales_client.patch(
+        f"/api/sales/{v_data['id']}/delivery",
+        headers=admin_hdr,
+        json={"delivery_status": "delivered"},
+    )
+    assert deliv_patch.status_code == 200, deliv_patch.text
+    deliv_body = deliv_patch.json()
+    assert deliv_body["delivery_status"] == "delivered"
+    assert deliv_body["delivered_at"] is not None
+    assert deliv_body["delivery_tracking_no"] == "VET-PP-99012"
+
+    # 5. Filtering by delivery_by and delivery_status
+    by_vet = sales_client.get(
+        "/api/sales",
+        params={"delivery_by": "Virak Buntham (VET)"},
+        headers=admin_hdr,
+    ).json()
+    assert by_vet["total"] == 1
+    assert by_vet["sales"][0]["id"] == v_data["id"]
+
+    by_shipped = sales_client.get(
+        "/api/sales",
+        params={"delivery_status": "shipped"},
+        headers=admin_hdr,
+    ).json()
+    assert by_shipped["total"] == 1
+    assert by_shipped["sales"][0]["id"] == f_data["id"]
+
+    by_delivered = sales_client.get(
+        "/api/sales",
+        params={"delivery_status": "delivered"},
+        headers=admin_hdr,
+    ).json()
+    assert by_delivered["total"] == 1
+    assert by_delivered["sales"][0]["id"] == v_data["id"]
+
+    all_sales = sales_client.get("/api/sales", headers=admin_hdr).json()
+    assert all_sales["summary"]["total_delivery_fees"] == 7.50
+    assert all_sales["summary"]["customer_delivery_fees"] == 3.50
+    assert all_sales["summary"]["shop_free_delivery_fees"] == 4.00
+
+    # 6. Product Buyer Lookup includes delivery fields
+    buyers = sales_client.get(f"/api/items/{kb['id']}/sales", headers=admin_hdr).json()
+    by_inv = {row["invoice_no"]: row for row in buyers["sales"]}
+    vet_row = by_inv[v_data["invoice_no"]]
+    assert vet_row["delivery_by"] == "Virak Buntham (VET)"
+    assert vet_row["delivery_tracking_no"] == "VET-PP-99012"
+    assert vet_row["delivery_contact"] == "VET Tuol Kork Branch"
+    assert vet_row["delivery_fee"] == 3.50
+    assert vet_row["delivery_status"] == "delivered"
+    assert vet_row["delivered_at"] is not None
+
+    # 7. Admin Full Backup JSON & CSV ZIP include delivery fields and round-trip cleanly on restore
+    bkp_json = sales_client.get("/api/settings/backup/json", headers=admin_hdr)
+    assert bkp_json.status_code == 200
+    bkp_sales = {s["invoice_no"]: s for s in bkp_json.json()["data"]["sales"]}
+    assert bkp_sales[v_data["invoice_no"]]["delivery_by"] == "Virak Buntham (VET)"
+    assert bkp_sales[v_data["invoice_no"]]["delivery_tracking_no"] == "VET-PP-99012"
+    assert bkp_sales[v_data["invoice_no"]]["delivery_fee"] == "3.50"
+    assert bkp_sales[v_data["invoice_no"]]["delivery_status"] == "delivered"
+    assert bkp_sales[v_data["invoice_no"]]["delivered_at"] is not None
+
+    bkp_csv = sales_client.get("/api/settings/backup/csv", headers=admin_hdr)
+    assert bkp_csv.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(bkp_csv.content)) as zf:
+        sales_csv_text = zf.read("sales.csv").decode("utf-8")
+        assert "delivery_by" in sales_csv_text
+        assert "VET-PP-99012" in sales_csv_text
+
+    # Wipe & restore -> verify delivery fields preserved
+    assert (
+        sales_client.post(
+            "/api/settings/clear-data",
+            headers=admin_hdr,
+            json={"confirmation": "CLEAR"},
+        ).status_code
+        == 200
+    )
+    restore_resp = sales_client.post(
+        "/api/settings/restore/json",
+        headers=admin_hdr,
+        files={"file": ("backup.json", bkp_json.content, "application/json")},
+    )
+    assert restore_resp.status_code == 200
+    restored_vet = sales_client.get(
+        "/api/sales",
+        params={"delivery_by": "Virak Buntham (VET)"},
+        headers=admin_hdr,
+    ).json()["sales"][0]
+    assert restored_vet["delivery_tracking_no"] == "VET-PP-99012"
+    assert restored_vet["delivery_status"] == "delivered"
+    assert restored_vet["delivered_at"] is not None
+    assert restored_vet["delivery_fee"] == 3.50
+
+    # 8. Regression checks: no duplicate delivery route & CSV export respects search filter
+    delivery_routes = [
+        r for r in app.routes if getattr(r, "path", None) == "/api/sales/{sale_id}/delivery"
+    ]
+    assert len(delivery_routes) == 1
+
+    filtered_csv = sales_client.get(
+        "/api/reports/sales/csv",
+        params={"search": "VET-PP-99012"},
+        headers=admin_hdr,
+    )
+    assert filtered_csv.status_code == 200
+    csv_lines = [line for line in filtered_csv.text.strip().splitlines() if line.strip()]
+    assert len(csv_lines) == 2  # header + 1 matching row
+    assert "VET-PP-99012" in csv_lines[1]
+

@@ -98,10 +98,13 @@
             </div>
           </div>
           <p class="mt-3 text-3xl font-bold font-mono text-slate-900 dark:text-white">
-            {{ formatCurrency(overview.kpis.total_inventory_value) }}
+            {{ formatPrimaryCurrency(overview.kpis.total_inventory_value) }}
+          </p>
+          <p v-if="formatSecondaryCurrency(overview.kpis.total_inventory_value)" class="text-xs font-mono font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
+            {{ formatSecondaryCurrency(overview.kpis.total_inventory_value) }}
           </p>
           <p class="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
-            Retail value: <span class="font-semibold text-emerald-600 dark:text-emerald-400">{{ formatCurrency(overview.kpis.total_retail_value) }}</span>
+            Retail value: <span class="font-semibold text-emerald-600 dark:text-emerald-400">{{ formatPrimaryCurrency(overview.kpis.total_retail_value) }}</span>
           </p>
         </RouterLink>
 
@@ -159,16 +162,16 @@
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <span class="rounded-lg bg-emerald-50 dark:bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 font-mono">
-              Paid: {{ formatCurrency(overview.sales_summary.total_paid_revenue) }}
+              Paid: {{ formatPrimaryCurrency(overview.sales_summary.total_paid_revenue) }}
             </span>
             <span
               v-if="overview.sales_summary.total_unpaid_amount > 0"
               class="rounded-lg bg-rose-50 dark:bg-rose-500/15 px-3 py-1.5 text-xs font-semibold text-rose-700 dark:text-rose-300 font-mono"
             >
-              Unpaid: {{ formatCurrency(overview.sales_summary.total_unpaid_amount) }}
+              Unpaid: {{ formatPrimaryCurrency(overview.sales_summary.total_unpaid_amount) }}
             </span>
             <span class="rounded-lg bg-amber-50 dark:bg-amber-500/15 px-3 py-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 font-mono">
-              Discounts: {{ formatCurrency(overview.sales_summary.total_discounts_given) }}
+              Discounts: {{ formatPrimaryCurrency(overview.sales_summary.total_discounts_given) }}
             </span>
             <RouterLink to="/sales" class="btn-secondary text-xs py-1.5">
               Sales History
@@ -189,10 +192,13 @@
               <span class="text-[11px] font-mono text-slate-500">{{ row.sales_count }}x</span>
             </div>
             <p class="mt-2.5 text-lg font-bold font-mono text-slate-900 dark:text-white">
-              {{ formatCurrency(row.total_amount) }}
+              {{ formatPrimaryCurrency(row.total_amount) }}
+            </p>
+            <p v-if="formatSecondaryCurrency(row.total_amount)" class="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+              {{ formatSecondaryCurrency(row.total_amount) }}
             </p>
             <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-              Paid: {{ formatCurrency(row.paid_amount) }}
+              Paid: {{ formatPrimaryCurrency(row.paid_amount) }}
             </p>
           </RouterLink>
         </div>
@@ -357,9 +363,10 @@ import api, { downloadCsv } from '@/services/api'
 import { useToastStore } from '@/stores/toast'
 import {
   extractErrorMessage,
-  formatCurrency,
   formatDateTime,
   formatNumber,
+  formatPrimaryCurrency,
+  formatSecondaryCurrency,
   formatRelativeTime,
 } from '@/utils/formatters'
 import CategoryDistributionChart from '@/components/charts/CategoryDistributionChart.vue'

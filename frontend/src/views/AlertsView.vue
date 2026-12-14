@@ -37,7 +37,13 @@
         <div class="card p-4">
           <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Est. Restock Budget</p>
           <p class="mt-2 text-2xl font-bold font-mono text-indigo-600 dark:text-indigo-400">
-            {{ formatCurrency(summary.estimated_total_restock_cost) }}
+            {{ formatPrimaryCurrency(summary.estimated_total_restock_cost) }}
+          </p>
+          <p
+            v-if="formatSecondaryCurrency(summary.estimated_total_restock_cost)"
+            class="text-xs font-mono text-indigo-500/80 dark:text-indigo-400/80"
+          >
+            {{ formatSecondaryCurrency(summary.estimated_total_restock_cost) }}
           </p>
         </div>
       </div>
@@ -146,7 +152,10 @@
                     +{{ item.suggested_reorder_qty }} {{ item.unit }}
                   </p>
                   <p class="font-mono text-[11px] text-slate-500">
-                    Est. {{ formatCurrency(item.estimated_restock_cost) }}
+                    Est. {{ formatPrimaryCurrency(item.estimated_restock_cost) }}
+                    <span v-if="formatSecondaryCurrency(item.estimated_restock_cost)" class="text-slate-400">
+                      ({{ formatSecondaryCurrency(item.estimated_restock_cost) }})
+                    </span>
                   </p>
                 </div>
               </div>
@@ -181,7 +190,12 @@ import { AlertTriangle, CheckCircle2, PackagePlus, RefreshCw } from 'lucide-vue-
 import api from '@/services/api'
 import { useInventoryStore } from '@/stores/inventory'
 import { useToastStore } from '@/stores/toast'
-import { extractErrorMessage, formatCurrency, resolveImageUrl } from '@/utils/formatters'
+import {
+  extractErrorMessage,
+  formatPrimaryCurrency,
+  formatSecondaryCurrency,
+  resolveImageUrl,
+} from '@/utils/formatters'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import StatusBadge from '@/components/common/StatusBadge.vue'

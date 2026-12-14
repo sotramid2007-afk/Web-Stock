@@ -1,6 +1,32 @@
 import { jsPDF } from 'jspdf'
 import autoTable from 'jspdf-autotable'
-import { formatCurrency, formatDateTime, formatNumber } from './formatters.js'
+import { currencyState } from '../stores/currency.js'
+import {
+  formatDateTime,
+  formatKhr,
+  formatNumber,
+  formatPrimaryCurrency,
+  formatSecondaryCurrency,
+} from './formatters.js'
+
+function _pdfMoney(value, opts = {}) {
+  return formatPrimaryCurrency(value, { ...opts, pdfSafe: true })
+}
+
+function _pdfMoneySub(value, opts = {}) {
+  return formatSecondaryCurrency(value, { ...opts, pdfSafe: true })
+}
+
+function _pdfMoneyStacked(value, opts = {}) {
+  const primary = _pdfMoney(value, opts)
+  const secondary = _pdfMoneySub(value, opts)
+  return secondary ? `${primary}\n${secondary}` : primary
+}
+
+function _pdfRateNote() {
+  if (currencyState.mode === 'usd') return ''
+  return `Exchange Rate: $1.00 = ${formatKhr(1, { pdfSafe: true })}`
+}
 
 const STATUS_LABEL = {
   in_stock: 'In Stock',
@@ -108,9 +134,9 @@ export function generateStockReportPdf({
     item.category_name,
     item.unit,
     formatNumber(item.quantity),
-    formatCurrency(item.cost_price),
-    formatCurrency(item.selling_price),
-    formatCurrency(item.inventory_value),
+    _pdfMoney(item.cost_price),
+    _pdfMoney(item.selling_price),
+    _pdfMoney(item.inventory_value),
     STATUS_LABEL[item.stock_status] || item.stock_status,
   ])
 
@@ -166,14 +192,14 @@ export function generateStockReportPdf({
           8: { cellWidth: 28, halign: 'center', fontStyle: 'bold' },
         }
       : {
-          0: { cellWidth: 21, fontStyle: 'bold' },
-          1: { cellWidth: 42 },
-          2: { cellWidth: 26 },
+          0: { cellWidth: 20, fontStyle: 'bold' },
+          1: { cellWidth: 36 },
+          2: { cellWidth: 25 },
           3: { cellWidth: 10, halign: 'center' },
           4: { cellWidth: 13, halign: 'right', fontStyle: 'bold' },
-          5: { cellWidth: 18, halign: 'right' },
-          6: { cellWidth: 19, halign: 'right' },
-          7: { cellWidth: 20, halign: 'right', fontStyle: 'bold' },
+          5: { cellWidth: 21, halign: 'right' },
+          6: { cellWidth: 21, halign: 'right' },
+          7: { cellWidth: 23, halign: 'right', fontStyle: 'bold' },
           8: { cellWidth: 17, halign: 'center', fontStyle: 'bold' },
         },
     didParseCell(data) {
@@ -211,7 +237,8 @@ export function generateStockReportPdf({
   })
 
   // Render Grand Totals Summary Footer ONLY on the final page
-  const summaryBoxHeight = 22
+  const showDual = currencyState.mode === 'both'
+  const summaryBoxHeight = showDual ? 27 : 22
   let finalY = (doc.lastAutoTable?.finalY ?? 50) + 6
 
   if (finalY + summaryBoxHeight > pageHeight - 16) {
@@ -233,10 +260,18 @@ export function generateStockReportPdf({
   const boxWidth = pageWidth - marginX * 2
   const colW = boxWidth / 4
   const metrics = [
-    { label: 'TOTAL ITEMS (SKUs)', value: formatNumber(summary.total_items ?? items.length) },
-    { label: 'TOTAL UNITS IN STOCK', value: formatNumber(summary.total_units ?? 0) },
-    { label: 'INVENTORY VALUE (COST)', value: formatCurrency(summary.total_cost_value ?? 0) },
-    { label: 'RETAIL VALUATION', value: formatCurrency(summary.total_retail_value ?? 0) },
+    { label: 'TOTAL ITEMS (SKUs)', value: formatNumber(summary.total_items ?? items.length), sub: '' },
+    { label: 'TOTAL UNITS IN STOCK', value: formatNumber(summary.total_units ?? 0), sub: '' },
+    {
+      label: 'INVENTORY VALUE (COST)',
+      value: _pdfMoney(summary.total_cost_value ?? 0),
+      sub: _pdfMoneySub(summary.total_cost_value ?? 0),
+    },
+    {
+      label: 'RETAIL VALUATION',
+      value: _pdfMoney(summary.total_retail_value ?? 0),
+      sub: _pdfMoneySub(summary.total_retail_value ?? 0),
+    },
   ]
 
   metrics.forEach((metric, idx) => {
@@ -251,12 +286,20 @@ export function generateStockReportPdf({
     doc.text(metric.label, cx, finalY + 8)
 
     doc.setFont('helvetica', 'bold')
-    doc.setFontSize(11.5)
+    doc.setFontSize(metric.value.length > 14 ? 9.8 : 11)
     doc.setTextColor(idx === 2 ? 79 : 15, idx === 2 ? 70 : 23, idx === 2 ? 229 : 42)
-    doc.text(metric.value, cx, finalY + 16)
+    doc.text(metric.value, cx, finalY + 15.5)
+
+    if (metric.sub) {
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(8)
+      doc.setTextColor(71, 85, 105)
+      doc.text(metric.sub, cx, finalY + 21.8)
+    }
   })
 
   // Stamp Page X of Y footer across every page
+  const rateNote = _pdfRateNote()
   const totalPages = doc.getNumberOfPages()
   for (let p = 1; p <= totalPages; p++) {
     doc.setPage(p)
@@ -267,7 +310,10 @@ export function generateStockReportPdf({
     doc.setFont('helvetica', 'normal')
     doc.setFontSize(7.8)
     doc.setTextColor(100, 116, 139)
-    doc.text(`${businessName} · Confidential Stock Report`, marginX, pageHeight - 7.5)
+    const leftFooter = rateNote
+      ? `${businessName} · Confidential Stock Report  |  ${rateNote}`
+      : `${businessName} · Confidential Stock Report`
+    doc.text(leftFooter, marginX, pageHeight - 7.5)
     doc.text(`Page ${p} of ${totalPages}`, pageWidth - marginX, pageHeight - 7.5, { align: 'right' })
   }
 
@@ -291,6 +337,34 @@ const PAYMENT_STATUS_RGB = {
   partial: [217, 119, 6],   // amber-600
 }
 
+const DELIVERY_STATUS_LABEL = {
+  picked_up: 'Picked Up',
+  pending: 'Pending',
+  shipped: 'Shipped',
+  delivered: 'Delivered',
+  cancelled: 'Cancelled',
+}
+
+const DELIVERY_STATUS_RGB = {
+  picked_up: [13, 148, 136], // teal-600
+  pending: [217, 119, 6],    // amber-600
+  shipped: [2, 132, 199],    // sky-600
+  delivered: [5, 150, 105],  // emerald-600
+  cancelled: [225, 29, 72],  // rose-600
+}
+
+function _formatDeliveryFeeLabel(sale) {
+  if (!sale.delivery_by || sale.delivery_by === 'Self Pickup') {
+    return _pdfMoney(0)
+  }
+  if (sale.delivery_fee_paid_by === 'shop_free') {
+    return Number(sale.delivery_fee || 0) > 0
+      ? `Free (${_pdfMoney(sale.delivery_fee)})`
+      : 'Free Delivery'
+  }
+  return _pdfMoney(sale.delivery_fee || 0)
+}
+
 function _methodRgb(method) {
   const key = String(method || '').trim().toLowerCase()
   return PAYMENT_METHOD_RGB[key] || [109, 40, 217] // violet-700 for Other/custom
@@ -300,7 +374,7 @@ function _formatDiscountLabel(sale) {
   if (!sale.has_discount || Number(sale.discount_amount || 0) <= 0) {
     return 'No'
   }
-  const amt = formatCurrency(sale.discount_amount)
+  const amt = _pdfMoney(sale.discount_amount)
   if (sale.discount_type === 'percent') {
     return `Yes: -${amt} (${sale.discount_value}%)`
   }
@@ -417,6 +491,47 @@ export function generateSaleInvoicePdf(
     cardY + 25.5
   )
 
+  // Delivery Information Strip
+  const delivY = cardY + cardH + 4.5
+  const hasAddress = Boolean(sale.delivery_address)
+  const delivH = hasAddress ? 22 : 16
+  doc.setFillColor(248, 250, 252)
+  doc.setDrawColor(226, 232, 240)
+  doc.roundedRect(marginX, delivY, pageWidth - marginX * 2, delivH, 2, 2, 'FD')
+
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(7.5)
+  doc.setTextColor(100, 116, 139)
+  doc.text('DELIVERY TRACKING', marginX + 4, delivY + 5.5)
+
+  const delivStatus = sale.delivery_status || 'picked_up'
+  const delivRgb = DELIVERY_STATUS_RGB[delivStatus] || [71, 85, 105]
+  doc.setTextColor(...delivRgb)
+  doc.text(
+    `STATUS: ${(DELIVERY_STATUS_LABEL[delivStatus] || delivStatus).toUpperCase()}`,
+    pageWidth - marginX - 4,
+    delivY + 5.5,
+    { align: 'right' }
+  )
+
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(8.3)
+  doc.setTextColor(15, 23, 42)
+  const courierParts = [`Delivery By: ${sale.delivery_by || 'Self Pickup'}`]
+  if (sale.delivery_contact) courierParts.push(`Contact: ${sale.delivery_contact}`)
+  if (sale.delivery_tracking_no) courierParts.push(`Tracking #: ${sale.delivery_tracking_no}`)
+  doc.text(courierParts.join('   |   '), marginX + 4, delivY + 11.5)
+
+  if (hasAddress) {
+    doc.setFontSize(8)
+    doc.setTextColor(71, 85, 105)
+    const addrText = doc.splitTextToSize(
+      `Address: ${sale.delivery_address}`,
+      pageWidth - marginX * 2 - 8
+    )[0]
+    doc.text(addrText || '', marginX + 4, delivY + 17.5)
+  }
+
   // Line Items Table
   const items = sale.items || []
   const bodyRows = items.map((si, idx) => [
@@ -424,12 +539,12 @@ export function generateSaleInvoicePdf(
     si.item_sku || '',
     si.item_name || 'Item',
     `${formatNumber(si.quantity)} ${si.item_unit || 'pcs'}`,
-    formatCurrency(si.unit_price),
-    formatCurrency(si.line_total),
+    _pdfMoney(si.unit_price),
+    _pdfMoney(si.line_total),
   ])
 
   autoTable(doc, {
-    startY: cardY + cardH + 7,
+    startY: delivY + delivH + 6,
     margin: { top: 20, right: marginX, bottom: 20, left: marginX },
     showHead: 'everyPage',
     head: [['#', 'SKU', 'Product Description', 'Qty', 'Unit Price', 'Line Total']],
@@ -453,11 +568,11 @@ export function generateSaleInvoicePdf(
     alternateRowStyles: { fillColor: [248, 250, 252] },
     columnStyles: {
       0: { cellWidth: 10, halign: 'center' },
-      1: { cellWidth: 28, fontStyle: 'bold' },
-      2: { cellWidth: 74 },
+      1: { cellWidth: 26, fontStyle: 'bold' },
+      2: { cellWidth: 68 },
       3: { cellWidth: 20, halign: 'right', fontStyle: 'bold' },
-      4: { cellWidth: 24, halign: 'right' },
-      5: { cellWidth: 26, halign: 'right', fontStyle: 'bold' },
+      4: { cellWidth: 28, halign: 'right' },
+      5: { cellWidth: 30, halign: 'right', fontStyle: 'bold' },
     },
     didParseCell(data) {
       if (data.section === 'head' && [3, 4, 5].includes(data.column.index)) {
@@ -471,16 +586,19 @@ export function generateSaleInvoicePdf(
 
   // Summary Totals & Note
   let summaryY = (doc.lastAutoTable?.finalY ?? 110) + 8
-  if (summaryY + 34 > pageHeight - 18) {
+  const grandTotalSub = _pdfMoneySub(sale.total_amount)
+  const totalsH = grandTotalSub ? 42 : 35
+  if (summaryY + totalsH + 6 > pageHeight - 18) {
     doc.addPage()
     summaryY = 20
   }
 
+  const totalsW = 80
   if (sale.note) {
-    const noteW = pageWidth - marginX * 2 - 78
+    const noteW = pageWidth - marginX * 2 - (totalsW + 6)
     doc.setFillColor(248, 250, 252)
     doc.setDrawColor(226, 232, 240)
-    doc.roundedRect(marginX, summaryY, noteW, 28, 2, 2, 'FD')
+    doc.roundedRect(marginX, summaryY, noteW, totalsH, 2, 2, 'FD')
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(7.5)
     doc.setTextColor(100, 116, 139)
@@ -488,52 +606,78 @@ export function generateSaleInvoicePdf(
     doc.setFont('helvetica', 'normal')
     doc.setFontSize(8.2)
     doc.setTextColor(30, 41, 59)
-    const wrappedNote = doc.splitTextToSize(sale.note, noteW - 8).slice(0, 4)
+    const wrappedNote = doc.splitTextToSize(sale.note, noteW - 8).slice(0, 6)
     doc.text(wrappedNote, marginX + 4, summaryY + 12)
   }
 
-  const totalsW = 72
   const totalsX = pageWidth - marginX - totalsW
   doc.setFillColor(241, 245, 249)
   doc.setDrawColor(148, 163, 184)
-  doc.roundedRect(totalsX, summaryY, totalsW, 28, 2, 2, 'FD')
+  doc.roundedRect(totalsX, summaryY, totalsW, totalsH, 2, 2, 'FD')
 
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(8.5)
   doc.setTextColor(71, 85, 105)
-  doc.text('Subtotal:', totalsX + 4, summaryY + 7.5)
+  doc.text('Subtotal:', totalsX + 4, summaryY + 7)
   doc.setTextColor(15, 23, 42)
-  doc.text(formatCurrency(sale.subtotal), totalsX + totalsW - 4, summaryY + 7.5, { align: 'right' })
+  doc.text(_pdfMoney(sale.subtotal), totalsX + totalsW - 4, summaryY + 7, { align: 'right' })
 
   doc.setTextColor(71, 85, 105)
   const discLabel =
     sale.has_discount && sale.discount_type === 'percent'
       ? `Discount (${sale.discount_value}%):`
       : 'Discount:'
-  doc.text(discLabel, totalsX + 4, summaryY + 14)
+  doc.text(discLabel, totalsX + 4, summaryY + 13.5)
   if (sale.has_discount && Number(sale.discount_amount) > 0) {
     doc.setTextColor(180, 83, 9)
     doc.setFont('helvetica', 'bold')
-    doc.text(`-${formatCurrency(sale.discount_amount)}`, totalsX + totalsW - 4, summaryY + 14, {
+    doc.text(`-${_pdfMoney(sale.discount_amount)}`, totalsX + totalsW - 4, summaryY + 13.5, {
       align: 'right',
     })
   } else {
     doc.setTextColor(100, 116, 139)
-    doc.text('$0.00', totalsX + totalsW - 4, summaryY + 14, { align: 'right' })
+    doc.text(_pdfMoney(0), totalsX + totalsW - 4, summaryY + 13.5, { align: 'right' })
+  }
+
+  doc.setFont('helvetica', 'normal')
+  doc.setTextColor(71, 85, 105)
+  doc.text('Delivery Fee:', totalsX + 4, summaryY + 20)
+  if (sale.delivery_by !== 'Self Pickup' && sale.delivery_fee_paid_by === 'shop_free') {
+    doc.setTextColor(5, 150, 105)
+    doc.setFont('helvetica', 'bold')
+    doc.text('Free Delivery', totalsX + totalsW - 4, summaryY + 20, { align: 'right' })
+  } else {
+    doc.setTextColor(15, 23, 42)
+    doc.text(_pdfMoney(sale.delivery_fee || 0), totalsX + totalsW - 4, summaryY + 20, {
+      align: 'right',
+    })
   }
 
   doc.setDrawColor(203, 213, 225)
-  doc.line(totalsX + 4, summaryY + 17.5, totalsX + totalsW - 4, summaryY + 17.5)
+  doc.line(totalsX + 4, summaryY + 24, totalsX + totalsW - 4, summaryY + 24)
 
+  const grandTotalPrimary = _pdfMoney(sale.total_amount)
   doc.setFont('helvetica', 'bold')
-  doc.setFontSize(10.5)
+  doc.setFontSize(grandTotalPrimary.length > 13 ? 9.5 : 10.5)
   doc.setTextColor(79, 70, 229)
-  doc.text('FINAL TOTAL:', totalsX + 4, summaryY + 24)
-  doc.text(formatCurrency(sale.total_amount), totalsX + totalsW - 4, summaryY + 24, {
+  doc.text('GRAND TOTAL:', totalsX + 4, summaryY + 30.5)
+  doc.text(grandTotalPrimary, totalsX + totalsW - 4, summaryY + 30.5, {
     align: 'right',
   })
 
+  if (grandTotalSub) {
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(7.2)
+    doc.setTextColor(100, 116, 139)
+    doc.text(`Rate: $1 = ${formatKhr(1, { pdfSafe: true })}`, totalsX + 4, summaryY + 37)
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(8.8)
+    doc.setTextColor(67, 56, 202)
+    doc.text(grandTotalSub, totalsX + totalsW - 4, summaryY + 37, { align: 'right' })
+  }
+
   // Footer across pages
+  const rateNote = _pdfRateNote()
   const totalPages = doc.getNumberOfPages()
   for (let p = 1; p <= totalPages; p++) {
     doc.setPage(p)
@@ -543,7 +687,10 @@ export function generateSaleInvoicePdf(
     doc.setFont('helvetica', 'normal')
     doc.setFontSize(7.8)
     doc.setTextColor(100, 116, 139)
-    doc.text(`${businessName} · Thank you for your business`, marginX, pageHeight - 8)
+    const leftFooter = rateNote
+      ? `${businessName} · Thank you for your business  |  ${rateNote}`
+      : `${businessName} · Thank you for your business`
+    doc.text(leftFooter, marginX, pageHeight - 8)
     doc.text(`Page ${p} of ${totalPages}`, pageWidth - marginX, pageHeight - 8, { align: 'right' })
   }
 
@@ -593,6 +740,12 @@ export function generateSalesReportPdf({
   if (appliedFilters.payment_status && appliedFilters.payment_status !== 'All Statuses') {
     filterParts.push(`Status: ${appliedFilters.payment_status}`)
   }
+  if (appliedFilters.delivery_by && appliedFilters.delivery_by !== 'All Delivery') {
+    filterParts.push(`Delivery: ${appliedFilters.delivery_by}`)
+  }
+  if (appliedFilters.delivery_status && appliedFilters.delivery_status !== 'All Delivery Statuses') {
+    filterParts.push(`Deliv. Status: ${appliedFilters.delivery_status}`)
+  }
   if (appliedFilters.date_range && appliedFilters.date_range !== 'All Dates') {
     filterParts.push(`Date Range: ${appliedFilters.date_range}`)
   }
@@ -622,8 +775,11 @@ export function generateSalesReportPdf({
   doc.setFontSize(8.5)
   doc.setTextColor(226, 232, 240)
   doc.text(`Generated: ${formattedGenerated}`, pageWidth - marginX, 11, { align: 'right' })
+  const headerPaidPrimary = _pdfMoney(summary.total_paid_revenue ?? 0)
+  const headerPaidSub = _pdfMoneySub(summary.total_paid_revenue ?? 0)
+  const headerPaidLabel = headerPaidSub ? `${headerPaidPrimary} (${headerPaidSub})` : headerPaidPrimary
   doc.text(
-    `Total Orders: ${formatNumber(summary.total_sales_count ?? sales.length)}   |   Paid Revenue: ${formatCurrency(summary.total_paid_revenue ?? 0)}`,
+    `Total Orders: ${formatNumber(summary.total_sales_count ?? sales.length)}   |   Paid Revenue: ${headerPaidLabel}`,
     pageWidth - marginX,
     17.5,
     { align: 'right' }
@@ -653,17 +809,21 @@ export function generateSalesReportPdf({
     const paidAtStr = s.paid_at
       ? `${formatDateTime(s.paid_at)}${s.payment_reference ? `\nRef: ${s.payment_reference}` : ''}`
       : 'Pending'
+    const delivStatusLabel = DELIVERY_STATUS_LABEL[s.delivery_status] || s.delivery_status || 'Picked Up'
+    const deliveryLines = [`${s.delivery_by || 'Self Pickup'} (${delivStatusLabel})`]
+    if (s.delivery_tracking_no) deliveryLines.push(`#${s.delivery_tracking_no}`)
+    if (s.delivery_address) deliveryLines.push(s.delivery_address)
 
     return [
-      s.invoice_no,
-      formatDateTime(s.created_at),
+      `${s.invoice_no}\n${formatDateTime(s.created_at)}`,
       buyerStr,
       productsStr || '—',
-      formatCurrency(s.subtotal),
+      _pdfMoney(s.subtotal),
       _formatDiscountLabel(s),
-      formatCurrency(s.total_amount),
-      s.payment_method,
-      String(s.payment_status || '').toUpperCase(),
+      _formatDeliveryFeeLabel(s),
+      _pdfMoney(s.total_amount),
+      `${s.payment_method}\n${String(s.payment_status || '').toUpperCase()}`,
+      deliveryLines.join('\n'),
       paidAtStr,
     ]
   })
@@ -673,23 +833,23 @@ export function generateSalesReportPdf({
     margin: { top: 20, right: marginX, bottom: 18, left: marginX },
     showHead: 'everyPage',
     head: [[
-      'Invoice #',
-      'Sold Date',
+      'Invoice # & Date',
       'Customer',
       'Product(s) & Qty',
       'Subtotal',
       'Discount',
+      'Deliv. Fee',
       'Total',
-      'Method',
-      'Status',
+      'Payment',
+      'Delivery & Tracking',
       'Paid At & Ref',
     ]],
-    body: tableRows.length > 0 ? tableRows : [['—', '—', 'No matching sales records', '—', '$0.00', 'No', '$0.00', '—', '—', '—']],
+    body: tableRows.length > 0 ? tableRows : [['—', 'No matching sales records', '—', _pdfMoney(0), 'No', _pdfMoney(0), _pdfMoney(0), '—', '—', '—']],
     theme: 'grid',
     styles: {
       font: 'helvetica',
-      fontSize: 7.5,
-      cellPadding: 2.1,
+      fontSize: 7.2,
+      cellPadding: 1.9,
       textColor: [30, 41, 59],
       lineColor: [226, 232, 240],
       lineWidth: 0.2,
@@ -700,39 +860,40 @@ export function generateSalesReportPdf({
       fillColor: [30, 41, 59],
       textColor: [255, 255, 255],
       fontStyle: 'bold',
-      fontSize: 7.4,
+      fontSize: 7.2,
     },
     alternateRowStyles: { fillColor: [248, 250, 252] },
     columnStyles: {
-      0: { cellWidth: 27, fontStyle: 'bold' },
-      1: { cellWidth: 26 },
-      2: { cellWidth: 32 },
-      3: { cellWidth: 50 },
-      4: { cellWidth: 21, halign: 'right' },
-      5: { cellWidth: 26, halign: 'center' },
+      0: { cellWidth: 26, fontStyle: 'bold' },
+      1: { cellWidth: 27 },
+      2: { cellWidth: 38 },
+      3: { cellWidth: 20, halign: 'right' },
+      4: { cellWidth: 23, halign: 'center' },
+      5: { cellWidth: 20, halign: 'right' },
       6: { cellWidth: 22, halign: 'right', fontStyle: 'bold' },
-      7: { cellWidth: 20, halign: 'center', fontStyle: 'bold' },
-      8: { cellWidth: 16, halign: 'center', fontStyle: 'bold' },
-      9: { cellWidth: 33 },
+      7: { cellWidth: 24, halign: 'center', fontStyle: 'bold' },
+      8: { cellWidth: 44 },
+      9: { cellWidth: 29 },
     },
     didParseCell(data) {
-      if (data.section === 'head' && [4, 6].includes(data.column.index)) {
+      if (data.section === 'head' && [3, 5, 6].includes(data.column.index)) {
         data.cell.styles.halign = 'right'
       }
-      if (data.section === 'head' && [5, 7, 8].includes(data.column.index)) {
+      if (data.section === 'head' && [4, 7].includes(data.column.index)) {
         data.cell.styles.halign = 'center'
       }
       if (data.section === 'body' && sales[data.row.index]) {
         const rawSale = sales[data.row.index]
-        if (data.column.index === 5 && rawSale.has_discount) {
+        if (data.column.index === 4 && rawSale.has_discount) {
           data.cell.styles.textColor = [180, 83, 9]
+          data.cell.styles.fontStyle = 'bold'
+        }
+        if (data.column.index === 5 && rawSale.delivery_by !== 'Self Pickup' && rawSale.delivery_fee_paid_by === 'shop_free') {
+          data.cell.styles.textColor = [5, 150, 105]
           data.cell.styles.fontStyle = 'bold'
         }
         if (data.column.index === 7) {
           data.cell.styles.textColor = _methodRgb(rawSale.payment_method)
-        }
-        if (data.column.index === 8 && PAYMENT_STATUS_RGB[rawSale.payment_status]) {
-          data.cell.styles.textColor = PAYMENT_STATUS_RGB[rawSale.payment_status]
         }
       }
     },
@@ -754,8 +915,9 @@ export function generateSalesReportPdf({
   })
 
   // Summary Footer on Final Page: Grand Totals + Revenue by Payment Method
+  const showDual = currencyState.mode === 'both'
   const byMethod = summary.by_payment_method || []
-  const neededHeight = 52
+  const neededHeight = showDual ? 60 : 52
   let finalY = (doc.lastAutoTable?.finalY ?? 60) + 7
 
   if (finalY + neededHeight > pageHeight - 15) {
@@ -771,34 +933,66 @@ export function generateSalesReportPdf({
 
   // Grand Totals Banner Box
   const boxW = pageWidth - marginX * 2
-  const kpiH = 19
+  const kpiH = showDual ? 24 : 19
   doc.setFillColor(241, 245, 249)
   doc.setDrawColor(148, 163, 184)
   doc.setLineWidth(0.35)
   doc.roundedRect(marginX, finalY, boxW, kpiH, 2, 2, 'FD')
 
   const kpiCols = [
-    { label: 'TOTAL ORDERS', value: formatNumber(summary.total_sales_count ?? sales.length), color: [15, 23, 42] },
-    { label: 'PAID REVENUE', value: formatCurrency(summary.total_paid_revenue ?? 0), color: [5, 150, 105] },
-    { label: 'UNPAID / PARTIAL', value: formatCurrency(summary.total_unpaid_amount ?? 0), color: [225, 29, 72] },
-    { label: 'TOTAL DISCOUNTS GIVEN', value: formatCurrency(summary.total_discounts_given ?? 0), color: [180, 83, 9] },
-    { label: 'TOTAL BILLED SALES', value: formatCurrency(summary.total_revenue ?? 0), color: [79, 70, 229] },
+    { label: 'TOTAL ORDERS', value: formatNumber(summary.total_sales_count ?? sales.length), sub: '', color: [15, 23, 42] },
+    {
+      label: 'PAID REVENUE',
+      value: _pdfMoney(summary.total_paid_revenue ?? 0),
+      sub: _pdfMoneySub(summary.total_paid_revenue ?? 0),
+      color: [5, 150, 105],
+    },
+    {
+      label: 'UNPAID / PARTIAL',
+      value: _pdfMoney(summary.total_unpaid_amount ?? 0),
+      sub: _pdfMoneySub(summary.total_unpaid_amount ?? 0),
+      color: [225, 29, 72],
+    },
+    {
+      label: 'TOTAL DISCOUNTS',
+      value: _pdfMoney(summary.total_discounts_given ?? 0),
+      sub: _pdfMoneySub(summary.total_discounts_given ?? 0),
+      color: [180, 83, 9],
+    },
+    {
+      label: 'TOTAL DELIVERY FEES',
+      value: _pdfMoney(summary.total_delivery_fees ?? 0),
+      sub: _pdfMoneySub(summary.total_delivery_fees ?? 0),
+      color: [2, 132, 199],
+    },
+    {
+      label: 'TOTAL BILLED SALES',
+      value: _pdfMoney(summary.total_revenue ?? 0),
+      sub: _pdfMoneySub(summary.total_revenue ?? 0),
+      color: [79, 70, 229],
+    },
   ]
   const colW = boxW / kpiCols.length
   kpiCols.forEach((m, idx) => {
-    const cx = marginX + idx * colW + 4.5
+    const cx = marginX + idx * colW + 3.5
     if (idx > 0) {
       doc.setDrawColor(203, 213, 225)
       doc.line(marginX + idx * colW, finalY + 3.5, marginX + idx * colW, finalY + kpiH - 3.5)
     }
     doc.setFont('helvetica', 'bold')
-    doc.setFontSize(6.8)
+    doc.setFontSize(6.5)
     doc.setTextColor(100, 116, 139)
-    doc.text(m.label, cx, finalY + 7)
+    doc.text(m.label, cx, finalY + 6.8)
     doc.setFont('helvetica', 'bold')
-    doc.setFontSize(11)
+    doc.setFontSize(m.value.length > 12 ? 8.8 : 10)
     doc.setTextColor(...m.color)
-    doc.text(m.value, cx, finalY + 14.5)
+    doc.text(m.value, cx, finalY + 14)
+    if (m.sub) {
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(7.2)
+      doc.setTextColor(71, 85, 105)
+      doc.text(m.sub, cx, finalY + 19.8)
+    }
   })
 
   // Revenue by Payment Method Grid
@@ -817,9 +1011,9 @@ export function generateSalesReportPdf({
         row.payment_method,
         formatNumber(row.sales_count),
         formatNumber(row.paid_count),
-        formatCurrency(row.discount_amount),
-        formatCurrency(row.paid_amount),
-        formatCurrency(row.total_amount),
+        _pdfMoney(row.discount_amount),
+        _pdfMoneyStacked(row.paid_amount),
+        _pdfMoneyStacked(row.total_amount),
       ]),
       theme: 'grid',
       styles: {
@@ -856,6 +1050,7 @@ export function generateSalesReportPdf({
   }
 
   // Stamp Page X of Y footer across every page
+  const rateNote = _pdfRateNote()
   const totalPages = doc.getNumberOfPages()
   for (let p = 1; p <= totalPages; p++) {
     doc.setPage(p)
@@ -865,7 +1060,10 @@ export function generateSalesReportPdf({
     doc.setFont('helvetica', 'normal')
     doc.setFontSize(7.8)
     doc.setTextColor(100, 116, 139)
-    doc.text(`${businessName} · Sales & Payment Report`, marginX, pageHeight - 7.5)
+    const leftFooter = rateNote
+      ? `${businessName} · Sales & Payment Report  |  ${rateNote}`
+      : `${businessName} · Sales & Payment Report`
+    doc.text(leftFooter, marginX, pageHeight - 7.5)
     doc.text(`Page ${p} of ${totalPages}`, pageWidth - marginX, pageHeight - 7.5, { align: 'right' })
   }
 

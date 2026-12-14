@@ -27,7 +27,10 @@
         <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 p-3.5">
           <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Net Product Revenue</p>
           <p class="mt-1 text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400">
-            {{ formatCurrency(history.total_revenue) }}
+            {{ formatPrimaryCurrency(history.total_revenue) }}
+          </p>
+          <p v-if="formatSecondaryCurrency(history.total_revenue)" class="text-xs font-mono text-emerald-600/80 dark:text-emerald-400/80">
+            {{ formatSecondaryCurrency(history.total_revenue) }}
           </p>
         </div>
       </div>
@@ -64,6 +67,8 @@
                 <th class="px-3 py-3 text-left font-semibold">Discount</th>
                 <th class="px-3 py-3 text-right font-semibold">Final Paid</th>
                 <th class="px-3 py-3 text-left font-semibold">Payment</th>
+                <th class="px-3 py-3 text-left font-semibold">Delivery By</th>
+                <th class="px-3 py-3 text-left font-semibold">Delivery Status</th>
                 <th class="px-4 py-3 text-left font-semibold">Paid At</th>
               </tr>
             </thead>
@@ -92,14 +97,14 @@
                   {{ row.quantity_sold }} {{ history.item_unit }}
                 </td>
                 <td class="px-3 py-3 text-right font-mono text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                  {{ formatCurrency(row.unit_price) }}
+                  {{ formatPrimaryCurrency(row.unit_price) }}
                 </td>
                 <td class="px-3 py-3 whitespace-nowrap">
                   <span
                     v-if="row.has_discount"
                     class="inline-flex items-center rounded-full bg-amber-50 dark:bg-amber-500/15 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:text-amber-300 ring-1 ring-inset ring-amber-600/25"
                   >
-                    Yes: -{{ formatCurrency(row.discount_amount) }}
+                    Yes: -{{ formatPrimaryCurrency(row.discount_amount) }}
                     <span v-if="row.discount_type === 'percent'" class="ml-1 opacity-80">
                       ({{ row.discount_value }}%)
                     </span>
@@ -111,14 +116,45 @@
                     No
                   </span>
                 </td>
-                <td class="px-3 py-3 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
-                  {{ formatCurrency(row.final_paid_amount) }}
+                <td class="px-3 py-3 text-right font-mono whitespace-nowrap">
+                  <p
+                    class="font-bold"
+                    :class="
+                      row.payment_status === 'paid'
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : row.payment_status === 'partial'
+                          ? 'text-amber-600 dark:text-amber-400'
+                          : 'text-rose-600 dark:text-rose-400'
+                    "
+                  >
+                    {{ formatPrimaryCurrency(row.final_paid_amount) }}
+                  </p>
+                  <p v-if="formatSecondaryCurrency(row.final_paid_amount)" class="text-[10px] text-slate-500 dark:text-slate-400">
+                    {{ formatSecondaryCurrency(row.final_paid_amount) }}
+                  </p>
                 </td>
                 <td class="px-3 py-3 whitespace-nowrap">
                   <div class="flex flex-col items-start gap-1">
                     <PaymentMethodBadge :method="row.payment_method" />
                     <StatusBadge :status="row.payment_status" />
                   </div>
+                </td>
+                <td class="px-3 py-3 whitespace-nowrap text-xs">
+                  <p class="font-semibold text-slate-800 dark:text-slate-100">
+                    {{ row.delivery_by || 'Self Pickup' }}
+                  </p>
+                  <p v-if="row.delivery_tracking_no" class="text-[11px] font-mono text-indigo-600 dark:text-indigo-400">
+                    #{{ row.delivery_tracking_no }}
+                  </p>
+                  <p v-else-if="row.delivery_contact" class="text-[11px] text-slate-500">
+                    {{ row.delivery_contact }}
+                  </p>
+                </td>
+                <td class="px-3 py-3 whitespace-nowrap text-xs">
+                  <StatusBadge :status="row.delivery_status || 'picked_up'" />
+                  <p v-if="row.delivered_at" class="text-[10px] text-slate-400 mt-0.5">
+                    {{ formatDateTime(row.delivered_at) }}
+                  </p>
                 </td>
                 <td class="px-4 py-3 whitespace-nowrap text-xs">
                   <template v-if="row.paid_at">
@@ -158,7 +194,13 @@ import { ref, watch } from 'vue'
 import { ShoppingBag } from 'lucide-vue-next'
 import api from '@/services/api'
 import { useToastStore } from '@/stores/toast'
-import { extractErrorMessage, formatCurrency, formatDateTime, formatNumber } from '@/utils/formatters'
+import {
+  extractErrorMessage,
+  formatDateTime,
+  formatNumber,
+  formatPrimaryCurrency,
+  formatSecondaryCurrency,
+} from '@/utils/formatters'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import ModalDialog from '@/components/common/ModalDialog.vue'

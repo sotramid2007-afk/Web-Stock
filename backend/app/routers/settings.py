@@ -221,7 +221,7 @@ def _collect_backup_snapshot(db: Session) -> dict:
     usernames = {u.id: u.username for u in users}
 
     return {
-        "schema_version": "1.1",
+        "schema_version": "1.2",
         "application": settings.app_name,
         "exported_at": utc_now().isoformat(),
         "counts": {
@@ -303,6 +303,14 @@ def _collect_backup_snapshot(db: Session) -> dict:
                     "payment_status": s.payment_status,
                     "paid_at": s.paid_at.isoformat() if s.paid_at else None,
                     "payment_reference": s.payment_reference,
+                    "delivery_by": s.delivery_by or "Self Pickup",
+                    "delivery_contact": s.delivery_contact,
+                    "delivery_tracking_no": s.delivery_tracking_no,
+                    "delivery_address": s.delivery_address,
+                    "delivery_fee": f"{float(s.delivery_fee or 0):.2f}",
+                    "delivery_fee_paid_by": s.delivery_fee_paid_by or "customer",
+                    "delivery_status": s.delivery_status or "picked_up",
+                    "delivered_at": s.delivered_at.isoformat() if s.delivered_at else None,
                     "note": s.note,
                     "created_at": s.created_at.isoformat() if s.created_at else None,
                 }
@@ -487,6 +495,14 @@ def download_full_backup_csv_zip(
                     "payment_status",
                     "paid_at",
                     "payment_reference",
+                    "delivery_by",
+                    "delivery_contact",
+                    "delivery_tracking_no",
+                    "delivery_address",
+                    "delivery_fee",
+                    "delivery_fee_paid_by",
+                    "delivery_status",
+                    "delivered_at",
                     "note",
                     "created_at",
                 ],
@@ -506,6 +522,14 @@ def download_full_backup_csv_zip(
                         s["payment_status"],
                         s["paid_at"] or "",
                         s["payment_reference"] or "",
+                        s.get("delivery_by") or "Self Pickup",
+                        s.get("delivery_contact") or "",
+                        s.get("delivery_tracking_no") or "",
+                        s.get("delivery_address") or "",
+                        s.get("delivery_fee") or "0.00",
+                        s.get("delivery_fee_paid_by") or "customer",
+                        s.get("delivery_status") or "picked_up",
+                        s.get("delivered_at") or "",
                         s["note"] or "",
                         s["created_at"] or "",
                     ]
@@ -774,7 +798,14 @@ async def restore_from_json_backup(
         pay_status = s.get("payment_status", "paid")
         if pay_status not in ("paid", "unpaid", "partial"):
             pay_status = "paid"
+        fee_paid_by = s.get("delivery_fee_paid_by", "customer")
+        if fee_paid_by not in ("customer", "shop_free"):
+            fee_paid_by = "customer"
+        deliv_status = s.get("delivery_status", "picked_up")
+        if deliv_status not in ("picked_up", "pending", "shipped", "delivered", "cancelled"):
+            deliv_status = "picked_up"
         paid_at_raw = s.get("paid_at")
+        delivered_at_raw = s.get("delivered_at")
         sale_obj = Sale(
             invoice_no=invoice_no,
             customer_id=cust_obj.id if cust_obj else None,
@@ -789,6 +820,14 @@ async def restore_from_json_backup(
             payment_status=pay_status,
             paid_at=_parse_iso_dt(paid_at_raw) if paid_at_raw else None,
             payment_reference=s.get("payment_reference"),
+            delivery_by=str(s.get("delivery_by", "Self Pickup")).strip() or "Self Pickup",
+            delivery_contact=s.get("delivery_contact"),
+            delivery_tracking_no=s.get("delivery_tracking_no"),
+            delivery_address=s.get("delivery_address"),
+            delivery_fee=Decimal(str(s.get("delivery_fee", "0.00"))).quantize(Decimal("0.01")),
+            delivery_fee_paid_by=fee_paid_by,
+            delivery_status=deliv_status,
+            delivered_at=_parse_iso_dt(delivered_at_raw) if delivered_at_raw else None,
             note=s.get("note"),
             created_at=_parse_iso_dt(s.get("created_at")),
         )

@@ -206,8 +206,11 @@
 
               <!-- Pricing -->
               <td class="px-4 py-3.5 text-right whitespace-nowrap font-mono">
-                <p class="font-semibold text-slate-900 dark:text-slate-100">{{ formatCurrency(item.selling_price) }}</p>
-                <p class="text-xs text-slate-500 dark:text-slate-400">Cost: {{ formatCurrency(item.cost_price) }}</p>
+                <p class="font-semibold text-slate-900 dark:text-slate-100">{{ formatPrimaryCurrency(item.selling_price) }}</p>
+                <p v-if="formatSecondaryCurrency(item.selling_price)" class="text-[11px] text-indigo-600/80 dark:text-indigo-400">
+                  {{ formatSecondaryCurrency(item.selling_price) }}
+                </p>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400">Cost: {{ formatPrimaryCurrency(item.cost_price) }}</p>
               </td>
 
               <!-- Quantity / Reorder -->
@@ -433,7 +436,13 @@ import api, { downloadCsv } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import { useInventoryStore } from '@/stores/inventory'
 import { useToastStore } from '@/stores/toast'
-import { extractErrorMessage, formatCurrency, formatNumber, resolveImageUrl } from '@/utils/formatters'
+import {
+  extractErrorMessage,
+  formatNumber,
+  formatPrimaryCurrency,
+  formatSecondaryCurrency,
+  resolveImageUrl,
+} from '@/utils/formatters'
 import ConfirmModal from '@/components/common/ConfirmModal.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
@@ -670,6 +679,8 @@ async function handleExportCsv() {
     if (filters.category_id) params.category_id = Number(filters.category_id)
     if (filters.supplier_id) params.supplier_id = Number(filters.supplier_id)
     if (filters.stock_status) params.stock_status = filters.stock_status
+    if (filters.archive_view === 'all') params.include_archived = true
+    if (filters.archive_view === 'archived') params.archived_only = true
     await downloadCsv('/api/items/export/csv', params, 'doudi-inventory.csv')
     toast.success('Exported inventory list to CSV.')
   } catch (err) {

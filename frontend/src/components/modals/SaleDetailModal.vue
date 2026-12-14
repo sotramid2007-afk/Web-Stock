@@ -40,6 +40,50 @@
         </div>
       </div>
 
+      <!-- Delivery Information Card -->
+      <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 p-4 space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <Truck class="h-4 w-4 text-sky-600 dark:text-sky-400" />
+            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Delivery Tracking</p>
+          </div>
+          <StatusBadge :status="sale.delivery_status || 'picked_up'" />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+          <div>
+            <span class="text-slate-500">Delivery By:</span>
+            <strong class="ml-1.5 text-slate-900 dark:text-white">{{ sale.delivery_by || 'Self Pickup' }}</strong>
+            <span v-if="sale.delivery_contact" class="ml-1.5 text-slate-500">({{ sale.delivery_contact }})</span>
+          </div>
+          <div>
+            <span class="text-slate-500">Tracking #:</span>
+            <strong class="ml-1.5 font-mono text-slate-900 dark:text-white">{{ sale.delivery_tracking_no || '—' }}</strong>
+          </div>
+          <div v-if="sale.delivery_address" class="sm:col-span-2">
+            <span class="text-slate-500">Address:</span>
+            <span class="ml-1.5 text-slate-800 dark:text-slate-200">{{ sale.delivery_address }}</span>
+          </div>
+          <div>
+            <span class="text-slate-500">Delivery Fee:</span>
+            <strong
+              v-if="sale.delivery_by !== 'Self Pickup' && sale.delivery_fee_paid_by === 'shop_free'"
+              class="ml-1.5 text-emerald-600 dark:text-emerald-400"
+            >
+              Free Delivery ({{ formatCurrency(sale.delivery_fee) }} shop absorbed)
+            </strong>
+            <strong v-else class="ml-1.5 font-mono text-slate-900 dark:text-white">
+              {{ formatCurrency(sale.delivery_fee || 0) }}
+            </strong>
+          </div>
+          <div>
+            <span class="text-slate-500">Delivered At:</span>
+            <strong class="ml-1.5 text-slate-800 dark:text-slate-200">
+              {{ sale.delivered_at ? formatDateTime(sale.delivered_at) : 'Not yet delivered' }}
+            </strong>
+          </div>
+        </div>
+      </div>
+
       <!-- Line Items -->
       <div class="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
         <div class="overflow-x-auto">
@@ -59,9 +103,9 @@
                   <p class="text-xs font-mono text-slate-500">{{ si.item_sku }}</p>
                 </td>
                 <td class="px-3 py-2.5 text-right font-mono">{{ si.quantity }} {{ si.item_unit }}</td>
-                <td class="px-3 py-2.5 text-right font-mono">{{ formatCurrency(si.unit_price) }}</td>
+                <td class="px-3 py-2.5 text-right font-mono">{{ formatPrimaryCurrency(si.unit_price) }}</td>
                 <td class="px-4 py-2.5 text-right font-mono font-semibold text-slate-900 dark:text-white">
-                  {{ formatCurrency(si.line_total) }}
+                  {{ formatPrimaryCurrency(si.line_total) }}
                 </td>
               </tr>
             </tbody>
@@ -77,10 +121,10 @@
           </p>
         </div>
 
-        <div class="w-full sm:w-64 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/50 p-3.5 space-y-1.5 text-sm">
+        <div class="w-full sm:w-72 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/50 p-3.5 space-y-1.5 text-sm">
           <div class="flex justify-between text-slate-600 dark:text-slate-300">
             <span>Subtotal</span>
-            <span class="font-mono">{{ formatCurrency(sale.subtotal) }}</span>
+            <span class="font-mono">{{ formatPrimaryCurrency(sale.subtotal) }}</span>
           </div>
           <div class="flex justify-between text-slate-600 dark:text-slate-300">
             <span>
@@ -90,12 +134,29 @@
               </span>
             </span>
             <span class="font-mono" :class="sale.has_discount ? 'text-amber-600 dark:text-amber-400 font-semibold' : 'text-slate-400'">
-              {{ sale.has_discount ? `-${formatCurrency(sale.discount_amount)}` : '$0.00' }}
+              {{ sale.has_discount ? `-${formatPrimaryCurrency(sale.discount_amount)}` : formatPrimaryCurrency(0) }}
             </span>
           </div>
-          <div class="pt-2 border-t border-slate-200 dark:border-slate-700 flex justify-between font-bold text-base text-slate-900 dark:text-white">
-            <span>Total</span>
-            <span class="font-mono text-indigo-600 dark:text-indigo-400">{{ formatCurrency(sale.total_amount) }}</span>
+          <div class="flex justify-between text-slate-600 dark:text-slate-300">
+            <span>Delivery Fee</span>
+            <span
+              v-if="sale.delivery_by !== 'Self Pickup' && sale.delivery_fee_paid_by === 'shop_free'"
+              class="font-semibold text-emerald-600 dark:text-emerald-400"
+            >
+              Free Delivery
+            </span>
+            <span v-else class="font-mono">
+              {{ formatPrimaryCurrency(sale.delivery_fee || 0) }}
+            </span>
+          </div>
+          <div class="pt-2 border-t border-slate-200 dark:border-slate-700 flex items-start justify-between font-bold text-base text-slate-900 dark:text-white">
+            <span>Grand Total</span>
+            <div class="text-right font-mono">
+              <p class="text-indigo-600 dark:text-indigo-400">{{ formatPrimaryCurrency(sale.total_amount) }}</p>
+              <p v-if="formatSecondaryCurrency(sale.total_amount)" class="text-xs font-semibold text-indigo-500/80 dark:text-indigo-400/80">
+                {{ formatSecondaryCurrency(sale.total_amount) }}
+              </p>
+            </div>
           </div>
         </div>
       </div>
@@ -104,6 +165,15 @@
     <template #footer>
       <button type="button" class="btn-secondary" @click="emit('update:modelValue', false)">
         Close
+      </button>
+      <button
+        v-if="sale && sale.delivery_status !== 'cancelled'"
+        type="button"
+        class="btn-secondary"
+        @click="emit('update-delivery', sale)"
+      >
+        <Truck class="h-4 w-4" />
+        Update Delivery
       </button>
       <button
         v-if="sale && sale.payment_status !== 'paid'"
@@ -128,8 +198,13 @@
 </template>
 
 <script setup>
-import { CheckCircle2, FileDown } from 'lucide-vue-next'
-import { formatCurrency, formatDateTime } from '@/utils/formatters'
+import { CheckCircle2, FileDown, Truck } from 'lucide-vue-next'
+import {
+  formatCurrency,
+  formatDateTime,
+  formatPrimaryCurrency,
+  formatSecondaryCurrency,
+} from '@/utils/formatters'
 import { generateSaleInvoicePdf } from '@/utils/pdfExport'
 import ModalDialog from '@/components/common/ModalDialog.vue'
 import PaymentMethodBadge from '@/components/common/PaymentMethodBadge.vue'
@@ -140,7 +215,7 @@ const props = defineProps({
   sale: { type: Object, default: null },
 })
 
-const emit = defineEmits(['update:modelValue', 'mark-paid'])
+const emit = defineEmits(['update:modelValue', 'mark-paid', 'update-delivery'])
 
 function handleDownloadPdf() {
   if (!props.sale) return

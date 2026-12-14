@@ -10,6 +10,8 @@ MovementType = Literal["stock_in", "stock_out", "adjustment"]
 StockStatusType = Literal["in_stock", "low_stock", "out_of_stock"]
 DiscountType = Literal["none", "percent", "fixed"]
 PaymentStatusType = Literal["paid", "unpaid", "partial"]
+DeliveryFeePaidByType = Literal["customer", "shop_free"]
+DeliveryStatusType = Literal["picked_up", "pending", "shipped", "delivered", "cancelled"]
 
 
 # ---------------------------------------------------------------------------
@@ -586,6 +588,16 @@ class SaleCreate(BaseModel):
     payment_status: PaymentStatusType = Field(default="paid")
     paid_at: Optional[datetime] = None
     payment_reference: Optional[str] = Field(default=None, max_length=120)
+    delivery_by: str = Field(default="Self Pickup", min_length=1, max_length=80)
+    delivery_contact: Optional[str] = Field(default=None, max_length=160)
+    delivery_tracking_no: Optional[str] = Field(default=None, max_length=120)
+    delivery_address: Optional[str] = Field(default=None, max_length=1000)
+    delivery_fee: Decimal = Field(
+        default=Decimal("0.00"), ge=0, max_digits=12, decimal_places=2, allow_inf_nan=False
+    )
+    delivery_fee_paid_by: DeliveryFeePaidByType = Field(default="customer")
+    delivery_status: Optional[DeliveryStatusType] = Field(default=None)
+    delivered_at: Optional[datetime] = None
     note: Optional[str] = Field(default=None, max_length=1000)
 
     @field_validator("payment_method")
@@ -596,7 +608,49 @@ class SaleCreate(BaseModel):
             raise ValueError("Payment method cannot be empty.")
         return cleaned
 
-    @field_validator("payment_reference", "note", mode="before")
+    @field_validator("delivery_by")
+    @classmethod
+    def clean_delivery_by(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Delivery method cannot be empty.")
+        return cleaned
+
+    @field_validator(
+        "payment_reference",
+        "delivery_contact",
+        "delivery_tracking_no",
+        "delivery_address",
+        "note",
+        mode="before",
+    )
+    @classmethod
+    def clean_optional_text(cls, value):
+        if isinstance(value, str):
+            cleaned = value.strip()
+            return cleaned or None
+        return value
+
+
+class SaleDeliveryUpdateRequest(BaseModel):
+    delivery_by: Optional[str] = Field(default=None, min_length=1, max_length=80)
+    delivery_contact: Optional[str] = Field(default=None, max_length=160)
+    delivery_tracking_no: Optional[str] = Field(default=None, max_length=120)
+    delivery_address: Optional[str] = Field(default=None, max_length=1000)
+    delivery_status: Optional[DeliveryStatusType] = Field(default=None)
+    delivered_at: Optional[datetime] = None
+
+    @field_validator("delivery_by")
+    @classmethod
+    def clean_delivery_by(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Delivery method cannot be empty.")
+        return cleaned
+
+    @field_validator("delivery_contact", "delivery_tracking_no", "delivery_address", mode="before")
     @classmethod
     def clean_optional_text(cls, value):
         if isinstance(value, str):
@@ -662,6 +716,14 @@ class SaleOut(BaseModel):
     payment_status: PaymentStatusType
     paid_at: Optional[datetime] = None
     payment_reference: Optional[str] = None
+    delivery_by: str = "Self Pickup"
+    delivery_contact: Optional[str] = None
+    delivery_tracking_no: Optional[str] = None
+    delivery_address: Optional[str] = None
+    delivery_fee: float = 0.0
+    delivery_fee_paid_by: DeliveryFeePaidByType = "customer"
+    delivery_status: DeliveryStatusType = "picked_up"
+    delivered_at: Optional[datetime] = None
     note: Optional[str] = None
     created_at: datetime
     items: List[SaleItemOut]
@@ -687,6 +749,9 @@ class SalesPaymentSummaryOut(BaseModel):
     total_unpaid_amount: float = 0.0
     total_discounts_given: float = 0.0
     discounted_sales_count: int = 0
+    total_delivery_fees: float = 0.0
+    customer_delivery_fees: float = 0.0
+    shop_free_delivery_fees: float = 0.0
     payment_totals: Dict[str, float] = Field(default_factory=dict)
     by_payment_method: List[PaymentMethodTotalOut] = Field(default_factory=list)
 
@@ -727,6 +792,13 @@ class ItemSaleBuyerRow(BaseModel):
     payment_status: PaymentStatusType
     paid_at: Optional[datetime] = None
     payment_reference: Optional[str] = None
+    delivery_by: str = "Self Pickup"
+    delivery_contact: Optional[str] = None
+    delivery_tracking_no: Optional[str] = None
+    delivery_fee: float = 0.0
+    delivery_fee_paid_by: DeliveryFeePaidByType = "customer"
+    delivery_status: DeliveryStatusType = "picked_up"
+    delivered_at: Optional[datetime] = None
     sold_at: datetime
     sold_by: str
 

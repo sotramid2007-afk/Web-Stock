@@ -16,6 +16,7 @@ from app.schemas import (
     PaginatedSalesOut,
     PaymentMethodTotalOut,
     SaleCreate,
+    SaleDeliveryUpdateRequest,
     SaleItemOut,
     SaleMarkPaidRequest,
     SaleOut,
@@ -28,6 +29,21 @@ router = APIRouter(prefix="/api/sales", tags=["Sales & Payments"])
 STANDARD_PAYMENT_METHODS = ("ABA", "Wing", "ACLEDA", "KHQR", "Cash", "Other")
 STANDARD_CORE_LOWER = {"aba", "wing", "acleda", "khqr", "cash"}
 STANDARD_CANONICAL = {m.lower(): m for m in STANDARD_PAYMENT_METHODS}
+STANDARD_DELIVERY_PROVIDERS = (
+    "Self Pickup",
+    "In-House Driver",
+    "Virak Buntham (VET)",
+    "J&T Express",
+    "GrabExpress",
+    "Nham24",
+    "CE Express",
+    "Larryta",
+    "Other",
+)
+STANDARD_DELIVERY_CORE_LOWER = {
+    p.lower() for p in STANDARD_DELIVERY_PROVIDERS if p != "Other"
+}
+STANDARD_DELIVERY_CANONICAL = {p.lower(): p for p in STANDARD_DELIVERY_PROVIDERS}
 TWO_DP = Decimal("0.01")
 
 
@@ -50,6 +66,11 @@ def _normalize_utc(dt: Optional[datetime]) -> Optional[datetime]:
 def _canonical_payment_method(raw: str) -> str:
     cleaned = raw.strip()
     return STANDARD_CANONICAL.get(cleaned.lower(), cleaned)
+
+
+def _canonical_delivery_by(raw: str) -> str:
+    cleaned = raw.strip()
+    return STANDARD_DELIVERY_CANONICAL.get(cleaned.lower(), cleaned)
 
 
 def _parse_date_range(
@@ -117,6 +138,14 @@ def serialize_sale(sale: Sale) -> SaleOut:
         payment_status=sale.payment_status,
         paid_at=sale.paid_at,
         payment_reference=sale.payment_reference,
+        delivery_by=sale.delivery_by or "Self Pickup",
+        delivery_contact=sale.delivery_contact,
+        delivery_tracking_no=sale.delivery_tracking_no,
+        delivery_address=sale.delivery_address,
+        delivery_fee=round(float(sale.delivery_fee or 0), 2),
+        delivery_fee_paid_by=sale.delivery_fee_paid_by or "customer",
+        delivery_status=sale.delivery_status or "picked_up",
+        delivered_at=sale.delivered_at,
         note=sale.note,
         created_at=sale.created_at,
         items=[serialize_sale_item(si) for si in (sale.items or [])],
@@ -140,6 +169,9 @@ def build_sales_payment_summary(sales: List[Sale]) -> SalesPaymentSummaryOut:
     total_paid_revenue = Decimal("0.00")
     total_unpaid_amount = Decimal("0.00")
     total_discounts_given = Decimal("0.00")
+    total_delivery_fees = Decimal("0.00")
+    customer_delivery_fees = Decimal("0.00")
+    shop_free_delivery_fees = Decimal("0.00")
     paid_count = 0
     unpaid_count = 0
     partial_count = 0
@@ -160,9 +192,15 @@ def build_sales_payment_summary(sales: List[Sale]) -> SalesPaymentSummaryOut:
         amt = Decimal(sale.total_amount or 0)
         line_disc = sum((Decimal(si.item_discount or 0) for si in (sale.items or [])), Decimal("0.00"))
         sale_disc = Decimal(sale.discount_amount or 0) + line_disc
+        deliv_fee = Decimal(sale.delivery_fee or 0)
 
         total_revenue += amt
         total_discounts_given += sale_disc
+        total_delivery_fees += deliv_fee
+        if (sale.delivery_fee_paid_by or "customer") == "shop_free":
+            shop_free_delivery_fees += deliv_fee
+        else:
+            customer_delivery_fees += deliv_fee
         if sale.has_discount or sale_disc > 0:
             discounted_count += 1
 
@@ -212,6 +250,9 @@ def build_sales_payment_summary(sales: List[Sale]) -> SalesPaymentSummaryOut:
         total_unpaid_amount=round(float(total_unpaid_amount), 2),
         total_discounts_given=round(float(total_discounts_given), 2),
         discounted_sales_count=discounted_count,
+        total_delivery_fees=round(float(total_delivery_fees), 2),
+        customer_delivery_fees=round(float(customer_delivery_fees), 2),
+        shop_free_delivery_fees=round(float(shop_free_delivery_fees), 2),
         payment_totals=payment_totals,
         by_payment_method=by_payment_method,
     )
@@ -226,6 +267,8 @@ def _apply_sales_filters(
     payment_method: Optional[str],
     has_discount: Optional[bool],
     payment_status: Optional[str],
+    delivery_by: Optional[str] = None,
+    delivery_status: Optional[str] = None,
     start_dt: Optional[datetime],
     end_dt: Optional[datetime],
     search: Optional[str],
@@ -258,6 +301,21 @@ def _apply_sales_filters(
     if payment_status is not None:
         stmt = stmt.where(Sale.payment_status == payment_status)
 
+    if delivery_by and delivery_by.strip():
+        db_clean = delivery_by.strip().lower()
+        if db_clean == "other":
+            stmt = stmt.where(
+                or_(
+                    func.lower(Sale.delivery_by) == "other",
+                    func.lower(Sale.delivery_by).notin_(list(STANDARD_DELIVERY_CORE_LOWER)),
+                )
+            )
+        else:
+            stmt = stmt.where(func.lower(Sale.delivery_by) == db_clean)
+
+    if delivery_status is not None:
+        stmt = stmt.where(Sale.delivery_status == delivery_status)
+
     if start_dt is not None:
         stmt = stmt.where(Sale.created_at >= start_dt)
     if end_dt is not None:
@@ -286,6 +344,9 @@ def _apply_sales_filters(
                 Sale.invoice_no.ilike(term, escape="\\"),
                 Sale.payment_method.ilike(term, escape="\\"),
                 Sale.payment_reference.ilike(term, escape="\\"),
+                Sale.delivery_by.ilike(term, escape="\\"),
+                Sale.delivery_contact.ilike(term, escape="\\"),
+                Sale.delivery_tracking_no.ilike(term, escape="\\"),
                 Sale.note.ilike(term, escape="\\"),
                 Sale.customer_id.in_(matching_customers),
                 Sale.id.in_(matching_item_sales),
@@ -320,6 +381,10 @@ def list_sales(
     payment_status: Optional[str] = Query(
         default=None, pattern="^(paid|unpaid|partial)$"
     ),
+    delivery_by: Optional[str] = Query(default=None),
+    delivery_status: Optional[str] = Query(
+        default=None, pattern="^(picked_up|pending|shipped|delivered|cancelled)$"
+    ),
     date_from: Optional[str] = Query(default=None),
     date_to: Optional[str] = Query(default=None),
     search: Optional[str] = Query(default=None),
@@ -339,6 +404,8 @@ def list_sales(
         payment_method=payment_method,
         has_discount=has_discount,
         payment_status=payment_status,
+        delivery_by=delivery_by,
+        delivery_status=delivery_status,
         start_dt=start_dt,
         end_dt=end_dt,
         search=search,
@@ -391,6 +458,10 @@ def get_sales_report_data(
     payment_status: Optional[str] = Query(
         default=None, pattern="^(paid|unpaid|partial)$"
     ),
+    delivery_by: Optional[str] = Query(default=None),
+    delivery_status: Optional[str] = Query(
+        default=None, pattern="^(picked_up|pending|shipped|delivered|cancelled)$"
+    ),
     date_from: Optional[str] = Query(default=None),
     date_to: Optional[str] = Query(default=None),
     search: Optional[str] = Query(default=None),
@@ -411,6 +482,8 @@ def get_sales_report_data(
         payment_method=payment_method,
         has_discount=has_discount,
         payment_status=payment_status,
+        delivery_by=delivery_by,
+        delivery_status=delivery_status,
         start_dt=start_dt,
         end_dt=end_dt,
         search=search,
@@ -431,12 +504,22 @@ def get_sales_report_data(
     elif has_discount is False:
         discount_label = "No Discount"
 
+    delivery_status_labels = {
+        "picked_up": "Picked Up",
+        "pending": "Pending",
+        "shipped": "Shipped",
+        "delivered": "Delivered",
+        "cancelled": "Cancelled",
+    }
+
     applied_filters = {
         "search": search.strip() if search and search.strip() else "None",
         "customer": customer_label,
         "payment_method": payment_method.strip() if payment_method and payment_method.strip() else "All Methods",
         "has_discount": discount_label,
         "payment_status": payment_status.capitalize() if payment_status else "All Statuses",
+        "delivery_by": delivery_by.strip() if delivery_by and delivery_by.strip() else "All Delivery",
+        "delivery_status": delivery_status_labels.get(delivery_status, "All Delivery Statuses"),
         "date_range": (
             f"{date_from or '...'} to {date_to or '...'}"
             if (date_from or date_to)
@@ -587,7 +670,42 @@ def create_sale(
             discount_value = raw_fixed
 
     has_discount = bool(discount_amount > 0 or total_item_discounts > 0)
-    total_amount = max(Decimal("0.00"), _round_money(subtotal - discount_amount))
+    discounted_subtotal = max(Decimal("0.00"), _round_money(subtotal - discount_amount))
+
+    # Delivery tracking & delivery fee math
+    delivery_by = _canonical_delivery_by(payload.delivery_by or "Self Pickup")
+    if delivery_by == "Self Pickup":
+        delivery_contact = payload.delivery_contact
+        delivery_tracking_no = payload.delivery_tracking_no
+        delivery_address = payload.delivery_address
+        delivery_fee = Decimal("0.00")
+        delivery_fee_paid_by = "customer"
+        delivery_status = "picked_up"
+        delivered_at = _normalize_utc(payload.delivered_at) if payload.delivered_at is not None else now
+    else:
+        delivery_contact = payload.delivery_contact
+        delivery_tracking_no = payload.delivery_tracking_no
+        delivery_address = (
+            payload.delivery_address
+            if payload.delivery_address is not None
+            else (customer.address if customer and customer.address else None)
+        )
+        delivery_fee = _round_money(Decimal(payload.delivery_fee or 0))
+        delivery_fee_paid_by = payload.delivery_fee_paid_by or "customer"
+        delivery_status = payload.delivery_status or "pending"
+        if delivery_status in ("delivered", "picked_up"):
+            delivered_at = (
+                _normalize_utc(payload.delivered_at) if payload.delivered_at is not None else now
+            )
+        else:
+            delivered_at = None
+
+    delivery_charge_to_customer = (
+        delivery_fee
+        if (delivery_by != "Self Pickup" and delivery_fee_paid_by == "customer")
+        else Decimal("0.00")
+    )
+    total_amount = _round_money(discounted_subtotal + delivery_charge_to_customer)
 
     # Payment method & paid_at timestamp
     payment_method = _canonical_payment_method(payload.payment_method)
@@ -613,6 +731,14 @@ def create_sale(
         payment_status=payload.payment_status,
         paid_at=paid_at,
         payment_reference=payload.payment_reference,
+        delivery_by=delivery_by,
+        delivery_contact=delivery_contact,
+        delivery_tracking_no=delivery_tracking_no,
+        delivery_address=delivery_address,
+        delivery_fee=delivery_fee,
+        delivery_fee_paid_by=delivery_fee_paid_by,
+        delivery_status=delivery_status,
+        delivered_at=delivered_at,
         note=payload.note,
         created_at=now,
     )
@@ -676,6 +802,56 @@ def mark_sale_as_paid(
 
     sale.payment_status = payload.payment_status
     sale.paid_at = _normalize_utc(payload.paid_at) if payload.paid_at is not None else utc_now()
+
+    db.commit()
+
+    loaded = _load_sale_full(db, sale.id)
+    return serialize_sale(loaded)
+
+
+@router.patch("/{sale_id}/delivery", response_model=SaleOut)
+def update_sale_delivery(
+    sale_id: int,
+    payload: SaleDeliveryUpdateRequest,
+    _user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Updates courier, contact, tracking #, address, and delivery status; auto-sets delivered_at when delivered."""
+    sale = db.get(Sale, sale_id)
+    if not sale:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sale not found.")
+
+    fields_set = payload.model_fields_set
+    previous_status = sale.delivery_status
+
+    if "delivery_by" in fields_set and payload.delivery_by is not None:
+        sale.delivery_by = _canonical_delivery_by(payload.delivery_by)
+        if sale.delivery_by == "Self Pickup" and "delivery_status" not in fields_set:
+            sale.delivery_status = "picked_up"
+            if sale.delivered_at is None:
+                sale.delivered_at = utc_now()
+
+    if "delivery_contact" in fields_set:
+        sale.delivery_contact = payload.delivery_contact
+    if "delivery_tracking_no" in fields_set:
+        sale.delivery_tracking_no = payload.delivery_tracking_no
+    if "delivery_address" in fields_set:
+        sale.delivery_address = payload.delivery_address
+
+    if "delivery_status" in fields_set and payload.delivery_status is not None:
+        sale.delivery_status = payload.delivery_status
+        if payload.delivery_status in ("delivered", "picked_up"):
+            if "delivered_at" in fields_set and payload.delivered_at is not None:
+                sale.delivered_at = _normalize_utc(payload.delivered_at)
+            elif previous_status != payload.delivery_status or sale.delivered_at is None:
+                sale.delivered_at = utc_now()
+        else:
+            if "delivered_at" in fields_set:
+                sale.delivered_at = _normalize_utc(payload.delivered_at)
+            else:
+                sale.delivered_at = None
+    elif "delivered_at" in fields_set:
+        sale.delivered_at = _normalize_utc(payload.delivered_at)
 
     db.commit()
 

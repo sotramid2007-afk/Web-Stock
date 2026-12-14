@@ -17,7 +17,13 @@
         <div class="text-right">
           <p class="text-xs text-slate-500 dark:text-slate-400">Amount Due</p>
           <p class="text-xl font-bold font-mono text-emerald-600 dark:text-emerald-400">
-            {{ formatCurrency(sale.total_amount) }}
+            {{ formatPrimaryCurrency(sale.total_amount) }}
+          </p>
+          <p
+            v-if="formatSecondaryCurrency(sale.total_amount)"
+            class="text-xs font-mono font-semibold text-emerald-600/80 dark:text-emerald-400/80"
+          >
+            {{ formatSecondaryCurrency(sale.total_amount) }}
           </p>
         </div>
       </div>
@@ -109,7 +115,8 @@ import api from '@/services/api'
 import { useToastStore } from '@/stores/toast'
 import {
   extractErrorMessage,
-  formatCurrency,
+  formatPrimaryCurrency,
+  formatSecondaryCurrency,
   localDateTimeToIso,
   toLocalDateTimeInput,
 } from '@/utils/formatters'

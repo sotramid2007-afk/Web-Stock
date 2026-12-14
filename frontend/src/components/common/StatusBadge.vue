@@ -79,6 +79,31 @@ const MAP = {
     dot: 'bg-amber-500',
     classes: 'bg-amber-50 text-amber-700 ring-amber-600/20 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/25',
   },
+  picked_up: {
+    label: 'Picked Up',
+    dot: 'bg-teal-500',
+    classes: 'bg-teal-50 text-teal-700 ring-teal-600/20 dark:bg-teal-500/10 dark:text-teal-300 dark:ring-teal-500/25',
+  },
+  pending: {
+    label: 'Pending',
+    dot: 'bg-amber-500',
+    classes: 'bg-amber-50 text-amber-700 ring-amber-600/20 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/25',
+  },
+  shipped: {
+    label: 'Shipped',
+    dot: 'bg-sky-500',
+    classes: 'bg-sky-50 text-sky-700 ring-sky-600/20 dark:bg-sky-500/10 dark:text-sky-300 dark:ring-sky-500/25',
+  },
+  delivered: {
+    label: 'Delivered',
+    dot: 'bg-emerald-500',
+    classes: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/25',
+  },
+  cancelled: {
+    label: 'Cancelled',
+    dot: 'bg-rose-500',
+    classes: 'bg-rose-50 text-rose-700 ring-rose-600/20 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/25',
+  },
 }
 
 const badgeConfig = computed(() => MAP[props.status] || {

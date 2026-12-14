@@ -430,6 +430,10 @@ def _query_report_sales(
     payment_status: Optional[str],
     has_discount: Optional[bool],
     customer_id: Optional[int],
+    delivery_by: Optional[str] = None,
+    delivery_status: Optional[str] = None,
+    item_id: Optional[int] = None,
+    search: Optional[str] = None,
 ):
     start_dt, end_dt = _parse_date_range(date_from, date_to)
     stmt = _apply_sales_filters(
@@ -440,13 +444,15 @@ def _query_report_sales(
         ),
         customer_id=customer_id,
         walk_in_only=(customer_id == 0),
-        item_id=None,
+        item_id=item_id,
         payment_method=payment_method,
         has_discount=has_discount,
         payment_status=payment_status,
+        delivery_by=delivery_by,
+        delivery_status=delivery_status,
         start_dt=start_dt,
         end_dt=end_dt,
-        search=None,
+        search=search,
     )
     return db.execute(stmt.order_by(desc(Sale.created_at), desc(Sale.id))).scalars().all()
 
@@ -463,6 +469,12 @@ def get_sales_payment_report(
     ),
     has_discount: Optional[bool] = Query(default=None),
     customer_id: Optional[int] = Query(default=None, ge=0),
+    delivery_by: Optional[str] = Query(default=None),
+    delivery_status: Optional[str] = Query(
+        default=None, pattern="^(picked_up|pending|shipped|delivered|cancelled)$"
+    ),
+    item_id: Optional[int] = Query(default=None, gt=0),
+    search: Optional[str] = Query(default=None),
     _user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -476,6 +488,10 @@ def get_sales_payment_report(
         payment_status,
         has_discount,
         customer_id,
+        delivery_by,
+        delivery_status,
+        item_id,
+        search,
     )
     summary = build_sales_payment_summary(sales)
 
@@ -486,13 +502,24 @@ def get_sales_payment_report(
         cust = db.get(Customer, customer_id)
         customer_label = cust.name if cust else f"Customer #{customer_id}"
 
+    delivery_status_labels = {
+        "picked_up": "Picked Up",
+        "pending": "Pending",
+        "shipped": "Shipped",
+        "delivered": "Delivered",
+        "cancelled": "Cancelled",
+    }
+
     applied_filters = {
+        "search": search.strip() if search and search.strip() else "None",
         "customer": customer_label,
         "payment_method": payment_method.strip() if payment_method and payment_method.strip() else "All Methods",
         "payment_status": payment_status.capitalize() if payment_status else "All Statuses",
         "has_discount": (
             "Has Discount" if has_discount is True else ("No Discount" if has_discount is False else "All")
         ),
+        "delivery_by": delivery_by.strip() if delivery_by and delivery_by.strip() else "All Delivery",
+        "delivery_status": delivery_status_labels.get(delivery_status, "All Delivery Statuses"),
         "date_range": (
             f"{effective_from or '...'} to {effective_to or '...'}"
             if (effective_from or effective_to)
@@ -520,6 +547,12 @@ def export_sales_report_csv(
     ),
     has_discount: Optional[bool] = Query(default=None),
     customer_id: Optional[int] = Query(default=None, ge=0),
+    delivery_by: Optional[str] = Query(default=None),
+    delivery_status: Optional[str] = Query(
+        default=None, pattern="^(picked_up|pending|shipped|delivered|cancelled)$"
+    ),
+    item_id: Optional[int] = Query(default=None, gt=0),
+    search: Optional[str] = Query(default=None),
     _user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -533,6 +566,10 @@ def export_sales_report_csv(
         payment_status,
         has_discount,
         customer_id,
+        delivery_by,
+        delivery_status,
+        item_id,
+        search,
     )
 
     output = io.StringIO()
@@ -549,6 +586,14 @@ def export_sales_report_csv(
             "Discount Type",
             "Discount Value",
             "Discount Amount",
+            "Delivery By",
+            "Delivery Contact",
+            "Tracking No",
+            "Delivery Address",
+            "Delivery Fee",
+            "Delivery Fee Paid By",
+            "Delivery Status",
+            "Delivered At (UTC)",
             "Total Amount",
             "Payment Method",
             "Payment Status",
@@ -575,6 +620,14 @@ def export_sales_report_csv(
                 s.discount_type,
                 f"{float(s.discount_value):.2f}",
                 f"{float(s.discount_amount):.2f}",
+                _csv_safe(s.delivery_by or "Self Pickup"),
+                _csv_safe(s.delivery_contact or ""),
+                _csv_safe(s.delivery_tracking_no or ""),
+                _csv_safe(s.delivery_address or ""),
+                f"{float(s.delivery_fee or 0):.2f}",
+                s.delivery_fee_paid_by or "customer",
+                s.delivery_status or "picked_up",
+                s.delivered_at.isoformat() if s.delivered_at else "",
                 f"{float(s.total_amount):.2f}",
                 _csv_safe(s.payment_method),
                 s.payment_status,
